@@ -21,6 +21,9 @@ CREATE INDEX IF NOT EXISTS ix_ord_buyer ON orders(buyer_id);
 CREATE INDEX IF NOT EXISTS ix_ord_seller ON orders(seller_id);
 CREATE INDEX IF NOT EXISTS ix_ord_time ON orders(closed_at);
 CREATE TABLE IF NOT EXISTS active_days(user_id INTEGER, day TEXT, PRIMARY KEY(user_id, day));
+CREATE TABLE IF NOT EXISTS mod_actions(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, target_id INTEGER, admin_id INTEGER,
+  action TEXT, reason TEXT, minutes INTEGER, ts INTEGER);
 """
 
 
@@ -95,6 +98,16 @@ class DB:
         await self.c.commit()
         return cur.rowcount > 0
 
+    async def supersede_offers(self, chat_id: int, buyer_id: int):
+        """Новый «хав» покупателя отменяет его прежние активные — нет дублей."""
+        rows = await self._all("SELECT * FROM offers WHERE chat_id=? AND buyer_id=? AND status='open'",
+                               (chat_id, buyer_id))
+        if rows:
+            await self.c.execute("UPDATE offers SET status='cancelled' WHERE chat_id=? AND buyer_id=? AND status='open'",
+                                 (chat_id, buyer_id))
+            await self.c.commit()
+        return rows
+
     async def expire_due(self):
         now = int(time.time())
         rows = await self._all("SELECT * FROM offers WHERE status='open' AND expires_at<=?", (now,))
@@ -140,7 +153,8 @@ class DB:
         b = await self._one("SELECT COUNT(*) c, COALESCE(SUM(amount),0) s FROM orders WHERE buyer_id=? AND status='ok'", (uid,))
         s = await self._one("SELECT COUNT(*) c, COALESCE(SUM(amount),0) s FROM orders WHERE seller_id=? AND status='ok'", (uid,))
         d = await self._one("SELECT COUNT(*) c FROM active_days WHERE user_id=?", (uid,))
-        return dict(b_orders=b["c"], b_sum=b["s"], s_orders=s["c"], s_sum=s["s"], days=d["c"])
+        m = await self._one("SELECT COALESCE(MAX(amount),0) m FROM orders WHERE buyer_id=? AND status='ok'", (uid,))
+        return dict(b_orders=b["c"], b_sum=b["s"], b_max=m["m"], s_orders=s["c"], s_sum=s["s"], days=d["c"])
 
     async def chat_stats(self, chat_id: int | None, since: int) -> dict:
         sql = "SELECT COUNT(*) c, COALESCE(SUM(amount),0) s, COUNT(DISTINCT buyer_id) u FROM orders WHERE status='ok' AND closed_at>=?"
@@ -162,6 +176,26 @@ class DB:
         sql += f" GROUP BY o.{col} ORDER BY s DESC LIMIT ?"
         args.append(limit)
         return await self._all(sql, args)
+
+    async def open_offers(self, chat_id: int):
+        """Активные «хав» в чате."""
+        return await self._all(
+            "SELECT o.*, u.name, u.username FROM offers o LEFT JOIN users u ON u.user_id=o.buyer_id "
+            "WHERE o.chat_id=? AND o.status='open' AND o.expires_at>? ORDER BY o.id",
+            (chat_id, int(time.time())))
+
+    # ---- модерация ----
+    async def log_mod(self, chat_id, target_id, admin_id, action, reason=None, minutes=None):
+        await self.c.execute(
+            "INSERT INTO mod_actions(chat_id,target_id,admin_id,action,reason,minutes,ts) VALUES(?,?,?,?,?,?,?)",
+            (chat_id, target_id, admin_id, action, reason, minutes, int(time.time())))
+        await self.c.commit()
+
+    async def mod_log(self, chat_id: int, limit=10):
+        return await self._all(
+            "SELECT m.*, t.name tname, t.username tuser, a.name aname FROM mod_actions m "
+            "LEFT JOIN users t ON t.user_id=m.target_id LEFT JOIN users a ON a.user_id=m.admin_id "
+            "WHERE m.chat_id=? ORDER BY m.id DESC LIMIT ?", (chat_id, limit))
 
     async def counts(self) -> dict:
         u = await self._one("SELECT COUNT(*) c FROM users")

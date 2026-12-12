@@ -2,7 +2,10 @@ from html import escape
 
 from .config import CURRENCY, FRAME_DAYS
 from .emoji import e
-from .utils import bar, fmt, money, rank_for
+from .utils import RANKS, bar, fmt, money, range_text
+
+PERIODS = [("day", "Сегодня"), ("week", "Неделя"), ("month", "Месяц"), ("all", "Всё время")]
+MEDALS = ["🥇", "🥈", "🥉"]
 
 
 def name_of(row) -> str:
@@ -13,38 +16,70 @@ def handle(row) -> str:
     return f"@{escape(row['username'])}" if row["username"] else name_of(row)
 
 
+# ---------- «хав» ----------
 def offer_text(positions, ttl_min: int, status: str = "open", order_id: int | None = None) -> str:
     lines = []
-    for i, (amount, comment) in enumerate(positions, 1):
-        l = f"{i}. <b>{money(amount)}</b>"
+    for i, (lo, hi, comment) in enumerate(positions, 1):
+        l = f"{i}. <b>{range_text(lo, hi)}</b>"
         if comment:
-            l += f"\nКомментарий · {escape(comment)}"
+            l += f" · {escape(comment)}"
         lines.append(l)
-    body = f"<blockquote>{chr(10).join(lines)}</blockquote>"
     head = f"{e('card')} <u>Принято позиций · {len(positions)}</u>"
+    if len(positions) == 1:
+        lo, hi, comment = positions[0]
+        head = f"{e('card')} Хав: <b>{range_text(lo, hi)}</b>"
+        pay = escape(comment) if comment else "любой"
+        body = f"\n{e('swap')} Способ оплаты: <b>{pay}</b>"
+    else:
+        body = f"\n<blockquote>{chr(10).join(lines)}</blockquote>"
     if status == "open":
-        return f"{head}\n{body}\n<i>{e('clock')} Действует {ttl_min} минут</i>"
+        return f"{head}{body}\n{e('clock')} Активно ещё <b>{ttl_min} мин</b>"
     if status == "closed":
-        return f"{head}\n{body}\n{e('check')} <b>Закрыто</b>" + (f" · #{order_id}" if order_id else "")
+        return f"{head}{body}\n{e('check')} <b>Закрыто</b>" + (f" · #{order_id}" if order_id else "")
     if status == "cancelled":
-        return f"{head}\n{body}\n{e('cross')} <i>Отменено</i>"
-    return f"{head}\n{body}\n{e('hourglass')} <i>Время вышло</i>"
+        return f"{head}{body}\n{e('cross')} <i>Отменено</i>"
+    return f"{head}{body}\n{e('hourglass')} <i>Время вышло</i>"
 
 
-def order_closed_text(*, buyer, seller, amount: float, st: dict, rank_name: str, nxt, left: float,
-                      prog: float, ref: str) -> str:
+# ---------- закрытие ордера ----------
+def _next_line(nxt, prog, left, kind) -> str:
+    if not nxt:
+        return ""
+    if kind == "order":
+        tail = f" · нужен ордер от {fmt(RANKS[0][2], 0)} {CURRENCY}"
+    else:
+        tail = f" · ещё {money(left)}"
+    return f"{e('chart')} {bar(prog)} до <b>{escape(nxt)}</b>{tail}\n"
+
+
+def order_closed_text(*, buyer, seller, amount: float, st: dict, rank, ref: str) -> str:
+    name, nxt, prog, left, kind = rank
     t = (f"{e('coin')} <b>{name_of(buyer)}</b>  <code>+{fmt(amount)}</code>\n"
-         f"<blockquote>{e('ton')} {handle(seller)} — зачтено <b>{money(amount)}</b></blockquote>\n"
-         f"{e('star')} Статус: <u>{escape(rank_name)}</u>\n"
+         f"<blockquote>{e('usdt')} {handle(seller)} — начислено <b>{money(amount)}</b></blockquote>\n"
+         f"{e('star')} Статус: <u>{escape(name)}</u>\n"
          f"{e('list')} Закрыто ордеров: <b>{st['b_orders']}</b>\n"
          f"{e('card')} Сумма ордеров: <b>{money(st['b_sum'])}</b>\n")
-    if nxt:
-        t += f"{e('chart')} {bar(prog)} до <b>{escape(nxt)}</b>" + (f" · ещё {money(left)}" if left else "") + "\n"
+    t += _next_line(nxt, prog, left, kind)
     t += (f"\n{e('photo')} Селлеру: отправьте боту в личку фото закрытого ордера "
           f"с подписью <code>/proof {ref}</code>")
     return t
 
 
+def status_text(st: dict, rank) -> str:
+    name, nxt, prog, left, kind = rank
+    t = (f"{e('star')} <u>ВАШ СТАТУС: {escape(name)}</u>\n"
+         f"<blockquote>{e('usdt')} Закрыто всего: <b>{money(st['b_sum'])}</b>\n"
+         f"{e('trophy')} Лучший ордер: <b>{money(st['b_max'])}</b>\n")
+    if nxt:
+        t += (f"{e('crown')} До {escape(nxt)}: " +
+              (f"нужен ордер от <b>{fmt(RANKS[0][2], 0)} {CURRENCY}</b></blockquote>" if kind == "order"
+               else f"осталось <b>{money(left)}</b></blockquote>"))
+    else:
+        t += f"{e('crown')} Максимальный статус</blockquote>"
+    return t
+
+
+# ---------- профиль ----------
 def awards(st: dict) -> list[str]:
     a = []
     if st["b_orders"] >= 1: a.append("Первый ордер")
@@ -56,16 +91,15 @@ def awards(st: dict) -> list[str]:
     return a
 
 
-def profile_caption(row, st: dict) -> str:
-    rank_name, *_ = rank_for(st["b_orders"], st["b_sum"], row["rank_override"])
+def profile_caption(row, st: dict, rank) -> str:
     t = f"{e('shield')} <b>{name_of(row)}</b>\n"
     if row["username"]:
         t += f"@{escape(row['username'])}\n"
-    t += f"{e('user')} <i>{escape(rank_name)}</i>\n\n"
+    t += f"{e('user')} <i>{escape(rank[0])}</i>\n\n"
     t += (f"<blockquote>{e('list')} Закрыто ордеров  <b>{st['b_orders']}</b>\n"
           f"{e('coin')} Оборот  <b>{money(st['b_sum'])}</b>")
     if st["s_orders"]:
-        t += (f"\n{e('bolt')} Как селлер  <b>{st['s_orders']}</b> · <b>{money(st['s_sum'])}</b>")
+        t += f"\n{e('bolt')} Как селлер  <b>{st['s_orders']}</b> · <b>{money(st['s_sum'])}</b>"
     t += "</blockquote>\n\n<u>Награды</u>\n"
     aw = awards(st)
     t += "\n".join(f"{e('star')} <i>{a}</i>" for a in aw) if aw else "<i>пока пусто</i>"
@@ -76,10 +110,7 @@ def profile_caption(row, st: dict) -> str:
     return t
 
 
-PERIODS = [("day", "Сегодня"), ("week", "Неделя"), ("month", "Месяц"), ("all", "Всё время")]
-MEDALS = ["🥇", "🥈", "🥉"]
-
-
+# ---------- статистика, топ, справка ----------
 def stats_text(blocks: list[tuple[str, dict]], open_offers: int) -> str:
     t = f"{e('chart')} <b>Статистика</b>\n\n"
     for title, s in blocks:
@@ -87,7 +118,7 @@ def stats_text(blocks: list[tuple[str, dict]], open_offers: int) -> str:
         t += (f"<b>{title}</b>\n<blockquote>{e('list')} Ордеров: <b>{s['orders']}</b> · "
               f"{e('user')} Покупателей: <b>{s['users']}</b>\n"
               f"{e('coin')} Оборот: <b>{money(s['turnover'])}</b> · ср. чек <b>{money(avg)}</b></blockquote>\n")
-    return t + f"\n{e('fire')} Открытых позиций сейчас: <b>{open_offers}</b>"
+    return t + f"\n{e('fire')} Активных «хав» сейчас: <b>{open_offers}</b>"
 
 
 def top_text(rows, period: str, role: str) -> str:
@@ -102,3 +133,15 @@ def top_text(rows, period: str, role: str) -> str:
         t += (f"{medal} <b>{name_of(r)}</b>\n"
               f"      {bar(r['s'] / lead)} <b>{money(r['s'])}</b> · {r['c']} орд.\n")
     return t
+
+
+def help_text(ttl_min: int) -> str:
+    return (f"{e('card')} <b>Как это работает</b>\n"
+            f"<blockquote>Покупатель: <code>хав 3000-3500</code> или <code>хав 4500</code> (до 4 500 ₽) — "
+            f"бот примет «хав» на {ttl_min} мин — селлеры увидят сумму.\n"
+            f"Селлер отвечает на сообщение: <code>+25.1</code> (USDT) или <code>+7200/88</code> (₽ / курс) — "
+            f"ордер закрыт.</blockquote>\n"
+            f"{e('user')} <b>я</b> / <b>профиль</b> — карточка профиля\n"
+            f"{e('star')} <b>статус</b> — ваш статус\n"
+            f"{e('trophy')} <b>топ</b> — рейтинг · {e('chart')} <b>стата</b> — статистика чата\n"
+            f"{e('calc')} <code>7200/88</code> — калькулятор")
