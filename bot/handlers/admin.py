@@ -1,0 +1,105 @@
+from aiogram import Bot, F, Router
+from aiogram.filters import Command, CommandObject
+from aiogram.types import CallbackQuery, Message
+from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+from ..config import cfg
+from .. import emojigen
+from ..db import DB
+from ..emoji import e
+from ..texts import handle, name_of, stats_text
+from ..utils import money, period_since
+
+router = Router()
+is_admin = F.from_user.id.in_(cfg.admin_ids)
+router.message.filter(is_admin)
+router.callback_query.filter(is_admin)
+
+
+def panel_kb():
+    kb = InlineKeyboardBuilder()
+    kb.button(text="📊 Статистика", callback_data="adm:stats")
+    kb.button(text="🧾 Последние ордера", callback_data="adm:last")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+@router.message(Command("admin"))
+async def admin(m: Message, db: DB):
+    c = await db.counts()
+    await m.answer(f"{e('shield')} <b>Админка</b>\nПользователей: <b>{c['users']}</b> · "
+                   f"открытых позиций: <b>{c['open_offers']}</b>\n\n"
+                   "<code>/cancel номер</code> — отменить ордер\n"
+                   "<code>/setrank @user Власть</code> — выдать ранг (<code>clear</code> — снять)\n"
+                   "<code>/genemoji</code> — сгенерировать премиум-эмодзи",
+                   reply_markup=panel_kb())
+
+
+@router.callback_query(F.data == "adm:stats")
+async def adm_stats(cb: CallbackQuery, db: DB):
+    blocks = [(t, await db.chat_stats(None, period_since(k)))
+              for k, t in [("day", "Сегодня"), ("week", "Неделя"), ("all", "Всё время")]]
+    await cb.message.answer(stats_text(blocks, (await db.counts())["open_offers"]))
+    await cb.answer()
+
+
+@router.callback_query(F.data == "adm:last")
+async def adm_last(cb: CallbackQuery, db: DB):
+    rows = await db.last_orders(10)
+    t = f"{e('list')} <b>Последние ордеры</b>\n\n"
+    t += "\n".join(f"<b>#{r['id']}</b> {r['bname'] or r['buyer_id']} ← {r['sname'] or r['seller_id']} · "
+                   f"<b>{money(r['amount'])}</b>{' ✅' if r['verified'] else ''}" for r in rows) or "<i>пусто</i>"
+    await cb.message.answer(t)
+    await cb.answer()
+
+
+@router.message(Command("genemoji"))
+async def genemoji(m: Message, bot: Bot, command: CommandObject):
+    """/genemoji — нарисовать графитовые премиум-эмодзи и подключить их (/genemoji 2 — новая версия набора)."""
+    ver = int(command.args) if command.args and command.args.strip().isdigit() else 1
+    await m.answer("🎨 Рисую графитовый набор и создаю эмодзи-пак…")
+    try:
+        name, n = await emojigen.generate(bot, m.from_user.id, ver)
+    except Exception as ex:
+        return await m.answer(f"❌ Не вышло: <code>{ex}</code>\nУбедись, что ты нажимал /start у бота.")
+    await m.answer(f"✅ Готово: <b>{n}</b> эмодзи подключено.\nhttps://t.me/addemoji/{name}")
+
+
+@router.message(Command("cancel"))
+async def cancel(m: Message, command: CommandObject, db: DB):
+    if not command.args or not command.args.strip().isdigit():
+        return await m.answer("Формат: <code>/cancel 1030</code>")
+    ok = await db.cancel_order(int(command.args))
+    await m.answer(f"{e('check')} Ордер отменён, статистика пересчитана." if ok else f"{e('cross')} Не найден.")
+
+
+@router.message(Command("setrank"))
+async def setrank(m: Message, command: CommandObject, db: DB):
+    parts = (command.args or "").split(maxsplit=1)
+    if len(parts) != 2:
+        return await m.answer("Формат: <code>/setrank @user Власть</code>")
+    u = await db.find_user(parts[0])
+    if not u:
+        return await m.answer(f"{e('cross')} Пользователь не найден (он должен хоть раз писать в чате).")
+    await db.set_rank_override(u["user_id"], None if parts[1].lower() == "clear" else parts[1])
+    await m.answer(f"{e('check')} Готово: {name_of(u)} → <b>{parts[1]}</b>")
+
+
+@router.callback_query(F.data.startswith("pf:"))
+async def proof_decision(cb: CallbackQuery, bot: Bot, db: DB):
+    _, act, oid = cb.data.split(":")
+    order = await db.get_order(int(oid))
+    if not order:
+        return await cb.answer("Нет такого ордера")
+    ok = act == "ok"
+    await db.set_verified(order["id"], ok)
+    mark = "✅ Подтверждён" if ok else "❌ Отклонён"
+    await cb.message.edit_caption(caption=(cb.message.html_text or "") + f"\n\n<b>{mark}</b> · {cb.from_user.full_name}",
+                                  reply_markup=None)
+    for uid in {order["seller_id"], order["buyer_id"]} if ok else {order["seller_id"]}:
+        try:
+            await bot.send_message(uid, f"{e('check') if ok else e('cross')} Ордер <b>#{order['id']}</b>: "
+                                        f"{'proof подтверждён' if ok else 'proof отклонён, отправь фото ещё раз'}.")
+        except Exception:
+            pass
+    await cb.answer(mark)
