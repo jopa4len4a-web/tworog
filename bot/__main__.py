@@ -10,7 +10,7 @@ from aiogram.enums import ParseMode
 from . import emoji, emojigen
 from .config import cfg
 from .db import DB
-from .handlers import admin, group, private
+from .handlers import admin, balances, group, private
 from .texts import offer_text
 
 
@@ -40,7 +40,7 @@ async def main():
     bot = Bot(cfg.token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher()
     dp["db"] = db
-    dp.include_routers(admin.router, private.router, group.router)
+    dp.include_routers(admin.router, private.router, balances.router, group.router)
     if not emoji.load() and cfg.admin_ids and os.getenv("AUTO_EMOJI", "1") == "1":
         try:   # первый запуск: бот сам рисует и подключает премиум-эмодзи
             await emojigen.generate(bot, cfg.admin_ids[0])
