@@ -1,12 +1,13 @@
-"""Премиум-эмодзи. Ids берутся из emoji_ids.json (его заполняет /genemoji). Нет id — обычный эмодзи."""
+"""Премиум-эмодзи. Ids берутся из emoji_ids.json (его заполняет бот сам). Нет id — обычный эмодзи."""
 import json
 import pathlib
 
 FALLBACK = {
-    "coin": "💰", "ton": "💎", "star": "⭐", "list": "📋", "card": "💳",
+    "coin": "💰", "usdt": "💵", "rub": "💴", "star": "⭐", "list": "📋", "card": "💳",
     "shield": "🛡", "crown": "👑", "clock": "⏱", "check": "✅", "cross": "❌",
     "chart": "📈", "medal": "🏅", "user": "👤", "fire": "🔥", "trophy": "🏆",
-    "photo": "📸", "hourglass": "⌛", "calc": "🧮", "bolt": "⚡",
+    "photo": "📸", "hourglass": "⌛", "calc": "🧮", "bolt": "⚡", "swap": "🔄",
+    "ban": "🚫", "mute": "🔇", "chat": "💬",
 }
 PATH = pathlib.Path(__file__).resolve().parent.parent / "emoji_ids.json"
 _ids: dict[str, str] = {}
@@ -14,7 +15,10 @@ _ids: dict[str, str] = {}
 
 def load() -> dict[str, str]:
     global _ids
-    _ids = json.loads(PATH.read_text("utf-8")) if PATH.exists() else {}
+    try:
+        _ids = json.loads(PATH.read_text("utf-8")) if PATH.exists() else {}
+    except (OSError, ValueError):
+        _ids = {}
     return _ids
 
 

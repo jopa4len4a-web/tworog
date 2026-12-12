@@ -3,7 +3,8 @@ from dataclasses import dataclass
 from dotenv import load_dotenv
 
 load_dotenv()
-CURRENCY = "TON"          # единственная валюта бота
+CURRENCY = "USDT"         # валюта оборота (закрытие ордеров)
+RUB = "₽"                 # «хав» (сумма, под которую нужен ордер) указывается в рублях
 FRAME_DAYS = 3            # сколько активных дней нужно для рамки на аватарке
 
 
@@ -22,13 +23,12 @@ class Config:
     db_path: str
 
 
-_chats = _ints(os.getenv("CHAT_IDS") or os.getenv("CHAT_ID") or "")
 cfg = Config(
     token=os.getenv("BOT_TOKEN", ""),
-    chat_ids=[c for c in _chats if c != 0],
+    chat_ids=[c for c in _ints(os.getenv("CHAT_IDS") or os.getenv("CHAT_ID") or "") if c != 0],
     admin_ids=_ints(os.getenv("ADMIN_IDS", "")),
     proof_chat_id=int(os.getenv("PROOF_CHAT_ID")) if os.getenv("PROOF_CHAT_ID") else None,
-    offer_ttl_min=int(os.getenv("OFFER_TTL_MIN", "30")),
+    offer_ttl_min=int(os.getenv("OFFER_TTL_MIN", "60")),
     tz=os.getenv("TZ", "Europe/Moscow"),
     db_path=os.getenv("DB_PATH", "data/bot.db"),
 )
