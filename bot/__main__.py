@@ -7,11 +7,12 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
-from . import emoji, emojigen
+from . import emojigen, fonts
 from .config import cfg
 from .db import DB
-from .handlers import admin, balances, group, private
+from .handlers import admin, group, moderation, private, usercmds
 from .texts import offer_text
+from .utils import norm_positions
 
 
 async def expire_loop(bot: Bot, db: DB):
@@ -21,7 +22,7 @@ async def expire_loop(bot: Bot, db: DB):
                 if o["bot_msg_id"]:
                     try:
                         await bot.edit_message_text(
-                            offer_text(json.loads(o["positions"]), cfg.offer_ttl_min, "expired"),
+                            offer_text(norm_positions(json.loads(o["positions"])), cfg.offer_ttl_min, "expired"),
                             chat_id=o["chat_id"], message_id=o["bot_msg_id"], reply_markup=None)
                     except Exception:
                         pass
@@ -40,10 +41,11 @@ async def main():
     bot = Bot(cfg.token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher()
     dp["db"] = db
-    dp.include_routers(admin.router, private.router, balances.router, group.router)
-    if not emoji.load() and cfg.admin_ids and os.getenv("AUTO_EMOJI", "1") == "1":
-        try:   # первый запуск: бот сам рисует и подключает премиум-эмодзи
-            await emojigen.generate(bot, cfg.admin_ids[0])
+    dp.include_routers(admin.router, private.router, moderation.router, usercmds.router, group.router)
+    await asyncio.to_thread(fonts.ensure)          # шрифт для карточки: найти или скачать
+    if cfg.admin_ids and os.getenv("AUTO_EMOJI", "1") == "1":
+        try:   # бот сам рисует SVG-эмодзи и подключает набор (если ещё не подключён)
+            await emojigen.ensure(bot, cfg.admin_ids[0])
         except Exception as ex:
             logging.warning("auto emoji skipped: %s (нажми /start у бота и сделай /genemoji)", ex)
     task = asyncio.create_task(expire_loop(bot, db))
