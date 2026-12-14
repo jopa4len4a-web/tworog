@@ -128,17 +128,17 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(values, ["first", "second"])
 
 class EditableCardTests(unittest.IsolatedAsyncioTestCase):
-    async def test_command_sends_heading_art_and_native_telegram_body(self):
+    async def test_command_sends_heading_art_and_native_telegram_caption(self):
         class FakeBot:
             def __init__(self):
                 self.calls = []
 
-            async def send_photo(self, chat_id, photo, reply_to_message_id=None):
-                self.calls.append(("photo", chat_id, reply_to_message_id, photo))
+            async def send_photo(self, chat_id, photo, **kwargs):
+                self.calls.append(("photo", chat_id, photo, kwargs))
                 return SimpleNamespace(message_id=901)
 
-            async def send_message(self, chat_id, text, reply_markup=None, reply_to_message_id=None):
-                self.calls.append(("text", chat_id, text, reply_markup, reply_to_message_id))
+            async def send_message(self, chat_id, text, **kwargs):
+                self.calls.append(("text", chat_id, text, kwargs))
                 return SimpleNamespace(message_id=902)
 
         bot = FakeBot()
@@ -148,15 +148,65 @@ class EditableCardTests(unittest.IsolatedAsyncioTestCase):
         markup = object()
         result = await send_text(message, "<b>Статистика</b>\nОборот: <b>1 250 USDT</b>", markup)
 
-        self.assertEqual(result.message_id, 902)
-        self.assertEqual([call[0] for call in bot.calls], ["photo", "text"])
-        self.assertEqual(bot.calls[0][2], 800)
-        self.assertEqual(bot.calls[1][2], "Оборот: <b>1 250 USDT</b>")
-        self.assertIs(bot.calls[1][3], markup)
-        self.assertEqual(bot.calls[1][4], 901)
-        self.assertEqual(_HEADER_MESSAGES[(-100123, 902)], 901)
+        self.assertEqual(result.message_id, 901)
+        self.assertEqual(len(bot.calls), 1)
+        call = bot.calls[0]
+        self.assertEqual(call[0], "photo")
+        self.assertEqual(call[1], -100123)
+        self.assertEqual(call[3]["reply_to_message_id"], 800)
+        self.assertEqual(call[3]["caption"], "Оборот: <b>1 250 USDT</b>")
+        self.assertIs(call[3]["reply_markup"], markup)
+        self.assertEqual(_HEADER_MESSAGES[(-100123, 901)], 901)
 
-    async def test_edit_updates_heading_and_native_body_separately(self):
+    async def test_long_body_is_sent_as_native_text_below_heading(self):
+        class FakeBot:
+            def __init__(self):
+                self.calls = []
+
+            async def send_photo(self, chat_id, photo, **kwargs):
+                self.calls.append(("photo", kwargs))
+                return SimpleNamespace(message_id=910)
+
+            async def send_message(self, chat_id, text, **kwargs):
+                self.calls.append(("text", text, kwargs))
+                return SimpleNamespace(message_id=911)
+
+        bot = FakeBot()
+        long_body = "Строка обычного текста " * 60
+        result = await send_text(
+            SimpleNamespace(bot=bot, chat=SimpleNamespace(id=-100123), message_id=801),
+            "<b>Справка</b>\n" + long_body
+        )
+        self.assertEqual(result.message_id, 911)
+        self.assertEqual([item[0] for item in bot.calls], ["photo", "text"])
+        self.assertEqual(bot.calls[1][1], long_body)
+        self.assertEqual(bot.calls[1][2]["reply_to_message_id"], 910)
+        self.assertEqual(_HEADER_MESSAGES[(-100123, 911)], 910)
+
+    async def test_edit_updates_photo_heading_and_its_native_caption(self):
+        class FakeBot:
+            def __init__(self):
+                self.calls = []
+
+            async def edit_message_media(self, **kwargs):
+                self.calls.append(("media", kwargs))
+                return "heading-and-caption-updated"
+
+        bot = FakeBot()
+        _HEADER_MESSAGES[(-100123, 903)] = 903
+        markup = object()
+        result = await edit_text(
+            bot, -100123, 903, "<b>Топ селлеров · Неделя</b>\nПока пусто",
+            reply_markup=markup
+        )
+        self.assertEqual(result, "heading-and-caption-updated")
+        self.assertEqual(len(bot.calls), 1)
+        media = bot.calls[0][1]["media"]
+        self.assertEqual(media.caption, "Пока пусто")
+        self.assertIs(bot.calls[0][1]["reply_markup"], markup)
+        _HEADER_MESSAGES.pop((-100123, 903), None)
+
+    async def test_edit_updates_separate_heading_and_long_native_body(self):
         class FakeBot:
             def __init__(self):
                 self.calls = []
@@ -170,19 +220,19 @@ class EditableCardTests(unittest.IsolatedAsyncioTestCase):
                 return "body-updated"
 
         bot = FakeBot()
-        _HEADER_MESSAGES[(-100123, 903)] = 904
+        _HEADER_MESSAGES[(-100123, 904)] = 905
         markup = object()
         result = await edit_text(
-            bot, -100123, 903, "<b>Топ селлеров · Неделя</b>\nПока пусто",
+            bot, -100123, 904, "<b>Справка</b>\nДлинный текст",
             reply_markup=markup
         )
         self.assertEqual(result, "body-updated")
         self.assertEqual([call[0] for call in bot.calls], ["media", "text"])
-        self.assertEqual(bot.calls[0][1]["message_id"], 904)
-        self.assertEqual(bot.calls[1][1]["message_id"], 903)
-        self.assertEqual(bot.calls[1][1]["text"], "Пока пусто")
+        self.assertEqual(bot.calls[0][1]["message_id"], 905)
+        self.assertEqual(bot.calls[1][1]["message_id"], 904)
+        self.assertEqual(bot.calls[1][1]["text"], "Длинный текст")
         self.assertIs(bot.calls[1][1]["reply_markup"], markup)
-        _HEADER_MESSAGES.pop((-100123, 903), None)
+        _HEADER_MESSAGES.pop((-100123, 904), None)
 
     async def test_edit_old_photo_card_falls_back_to_caption(self):
         class FakeBot:
