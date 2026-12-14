@@ -81,10 +81,18 @@ async def on_close(m: Message, bot: Bot, db: DB):
 
     seller = await db.get_user(m.from_user.id)
     buyer = await db.get_user(buyer_id)
-    order_id = None
-    if linked_offer and linked_offer["status"] == "open":
+    # Если ответили именно на карточку «хава», закрываем только её.
+    # Не превращаем неудачное атомарное закрытие в ручной ордер: иначе два
+    # селлера одновременно смогут создать два ордера на одну позицию.
+    if linked_offer:
+        if linked_offer["status"] != "open":
+            return await send_card(m, f"{e('cross')} Эта позиция уже закрыта, отменена или истекла.\n"
+                                      "Для нового ордера ответь на другое сообщение покупателя.")
         order_id = await db.close_order(linked_offer, m.from_user.id, amount)
-    if order_id is None:
+        if order_id is None:
+            return await send_card(m, f"{e('cross')} Позиция уже занята другим селлером или время её действия истекло.")
+    else:
+        # Ручной ордер разрешён ответом на любое обычное сообщение покупателя.
         order_id = await db.create_manual_order(m.chat.id, buyer_id, m.from_user.id, amount)
 
     await db.touch_day(buyer_id)
