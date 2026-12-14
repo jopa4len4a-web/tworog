@@ -485,7 +485,7 @@ async def edit_card(bot, chat_id: int, message_id: int, text: str, reply_markup=
     from aiogram.types import BufferedInputFile, InputMediaPhoto
     try:
         png = await asyncio.to_thread(render_card, title, text)
-        media = InputMediaPhoto(media=BufferedInputFile(png, "tw_card.png"), caption=text)
+        media = InputMediaPhoto(media=BufferedInputFile(png, "tw_card.png"), caption=None)
         return await bot.edit_message_media(
             chat_id=chat_id, message_id=message_id, media=media, reply_markup=reply_markup
         )
