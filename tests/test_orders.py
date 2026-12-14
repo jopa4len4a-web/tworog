@@ -12,6 +12,24 @@ from bot.db import DB
 from bot.vector import render_card
 from bot.utils import parse_close, parse_offer
 from scripts.backup_db import create_backup
+from scripts.backup_loop import backup_once
+
+
+class ScheduledBackupTests(unittest.TestCase):
+    def test_worker_skips_database_until_it_exists(self):
+        with tempfile.TemporaryDirectory() as folder:
+            missing = Path(folder) / "not-created.db"
+            self.assertIsNone(backup_once(missing, keep=14))
+
+            conn = sqlite3.connect(missing)
+            conn.execute("CREATE TABLE sample(value TEXT)")
+            conn.execute("INSERT INTO sample(value) VALUES('ready')")
+            conn.commit()
+            conn.close()
+
+            backup = backup_once(missing, keep=14)
+            self.assertIsNotNone(backup)
+            self.assertTrue(backup.is_file())
 
 
 class BackupTests(unittest.TestCase):
