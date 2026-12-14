@@ -30,7 +30,7 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
         await self.db.init()
 
     async def asyncTearDown(self):
-        await self.db.c.close()
+        await self.db.close()
 
     async def test_offer_can_be_closed_only_once(self):
         offer_id = await self.db.create_offer(
@@ -74,6 +74,45 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
         offer = await self.db.offer_by_id(offer_id)
 
         self.assertIsNone(await self.db.close_order(offer, seller_id=202, amount=25.1))
+
+    async def test_proof_review_is_one_time_and_bound_to_upload(self):
+        order_id = await self.db.create_manual_order(
+            chat_id=-100123, buyer_id=101, seller_id=202, amount=25.1
+        )
+
+        first_token = await self.db.set_proof(order_id, "file-first")
+        self.assertTrue(first_token)
+        self.assertIsNone(await self.db.set_proof(order_id, "file-duplicate"))
+
+        # Rejection clears the pending file and invalidates its token.
+        self.assertTrue(await self.db.set_verified(order_id, first_token, False))
+        self.assertFalse(await self.db.set_verified(order_id, first_token, True))
+        order = await self.db.get_order(order_id)
+        self.assertIsNone(order["proof_file_id"])
+        self.assertIsNone(order["proof_token"])
+        self.assertEqual(order["verified"], 0)
+
+        second_token = await self.db.set_proof(order_id, "file-second")
+        self.assertTrue(second_token)
+        self.assertNotEqual(first_token, second_token)
+        # A delayed button from the rejected upload cannot approve the new file.
+        self.assertFalse(await self.db.set_verified(order_id, first_token, True))
+        order = await self.db.get_order(order_id)
+        self.assertEqual(order["proof_file_id"], "file-second")
+        self.assertEqual(order["proof_token"], second_token)
+
+        self.assertTrue(await self.db.set_verified(order_id, second_token, True))
+        self.assertFalse(await self.db.set_verified(order_id, second_token, False))
+        order = await self.db.get_order(order_id)
+        self.assertEqual(order["verified"], 1)
+        self.assertIsNone(order["proof_token"])
+
+    async def test_proof_cannot_be_added_to_cancelled_order(self):
+        order_id = await self.db.create_manual_order(
+            chat_id=-100123, buyer_id=101, seller_id=202, amount=25.1
+        )
+        await self.db.cancel_order(order_id)
+        self.assertIsNone(await self.db.set_proof(order_id, "file-cancelled"))
 
     async def test_manual_order_does_not_require_an_active_offer(self):
         order_id = await self.db.create_manual_order(
