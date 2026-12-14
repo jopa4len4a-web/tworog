@@ -111,8 +111,10 @@ async def on_close(m: Message, bot: Bot, db: DB):
     if linked_offer and linked_offer["status"] == "open" and linked_offer["bot_msg_id"]:
         try:
             positions = norm_positions(json.loads(linked_offer["positions"]))
-            await bot.edit_message_text(offer_text(positions, cfg.offer_ttl_min, "closed", order_id),
-                                        chat_id=m.chat.id, message_id=linked_offer["bot_msg_id"])
+            await edit_card(
+                bot, m.chat.id, linked_offer["bot_msg_id"],
+                offer_text(positions, cfg.offer_ttl_min, "closed", order_id), reply_markup=None
+            )
         except Exception:
             pass
 
