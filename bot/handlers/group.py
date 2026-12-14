@@ -1,5 +1,6 @@
 """Ордера в группе: приём «хав», закрытие селлером, отмена, калькулятор."""
 import json
+import time
 from html import escape
 
 from aiogram import Bot, F, Router
@@ -12,7 +13,7 @@ from ..config import cfg
 from ..db import DB
 from ..emoji import e
 from ..texts import offer_text, order_closed_text
-from ..utils import fmt, norm_positions, parse_calc, parse_close, parse_offer, rank_for
+from ..utils import fmt, norm_positions, parse_calc, parse_close, parse_offer, rank_for, range_text
 
 
 class AllowedChat(Filter):
@@ -99,6 +100,32 @@ async def on_close(m: Message, bot: Bot, db: DB):
     rank = rank_for(st["b_max"], st["b_sum"], buyer["rank_override"])
     await m.reply(order_closed_text(buyer=buyer, seller=seller, amount=amount, st=st, rank=rank,
                                     ref=f"{m.chat.id}:{order_id}"))
+
+
+# ---------- балансы: активные хавы для селлеров ----------
+@router.message(F.text.regexp(r"(?i)^\s*/?(?:балансы|балики)\s*$"))
+async def cmd_balances(m: Message, bot: Bot, db: DB):
+    if not m.from_user or not await is_seller(bot, m.chat.id, m.from_user.id):
+        return
+    offers = await db.open_offers(m.chat.id)
+    if not offers:
+        return await m.reply("Сейчас открытых позиций нет.")
+    now = int(time.time())
+    lines = ["<b>📋 Активные хавы</b>", ""]
+    for offer in offers:
+        positions = norm_positions(json.loads(offer["positions"]))
+        username = ("@" + offer["username"]) if offer["username"] else (offer["name"] or str(offer["buyer_id"]))
+        left = max(0, offer["expires_at"] - now)
+        mins, secs = divmod(left, 60)
+        lines.append(f"<b>{escape(username)}</b> · <code>#{offer['id']}</code>")
+        for lo, hi, comment in positions:
+            amount = range_text(lo, hi)
+            # Хавы указываются и отображаются в рублях.
+            lines.append(f"  • <b>{amount}</b>" + (f" · {escape(comment)}" if comment else ""))
+        lines.append(f"<i>Осталось {mins}:{secs:02d}</i>")
+        lines.append("")
+    lines.append("Чтобы закрыть ордер, ответь <code>+сумма</code> на любое сообщение покупателя.")
+    await m.reply("\n".join(lines))
 
 
 # ---------- калькулятор + приём «хав» ----------
