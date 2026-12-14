@@ -42,10 +42,10 @@ async def admin(m: Message, db: DB):
 async def adm_stats(cb: CallbackQuery, db: DB):
     blocks = [(t, await db.chat_stats(None, period_since(k)))
               for k, t in [("day", "Сегодня"), ("week", "Неделя"), ("all", "Всё время")]]
-    await edit_card(
-        cb.bot, cb.message.chat.id, cb.message.message_id,
-        stats_text(blocks, (await db.counts())["open_offers"])
-    )
+    body = stats_text(blocks, (await db.counts())["open_offers"])
+    updated = await edit_card(cb.bot, cb.message.chat.id, cb.message.message_id, body)
+    if updated is None:
+        await answer_card(cb.message, body)
     await cb.answer()
 
 
@@ -59,7 +59,9 @@ async def adm_last(cb: CallbackQuery, db: DB):
         f"<b>{money(r['amount'])}</b>{' ✅' if r['verified'] else ''}"
         for r in rows
     ) or "<i>пусто</i>"
-    await edit_card(cb.bot, cb.message.chat.id, cb.message.message_id, t)
+    updated = await edit_card(cb.bot, cb.message.chat.id, cb.message.message_id, t)
+    if updated is None:
+        await answer_card(cb.message, t)
     await cb.answer()
 
 
