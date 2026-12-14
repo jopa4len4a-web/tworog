@@ -1,5 +1,5 @@
 from aiogram import Bot, F, Router
-from ..vector import answer_card
+from ..vector import answer_card, send_card_to
 from aiogram.filters import Command, CommandObject
 from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -99,8 +99,12 @@ async def proof_decision(cb: CallbackQuery, bot: Bot, db: DB):
                                   reply_markup=None)
     for uid in {order["seller_id"], order["buyer_id"]} if ok else {order["seller_id"]}:
         try:
-            await bot.send_message(uid, f"{e('check') if ok else e('cross')} Ордер <b>#{order['id']}</b>: "
-                                        f"{'proof подтверждён' if ok else 'proof отклонён, отправь фото ещё раз'}.")
+            await send_card_to(
+                bot, uid,
+                f"{e('check') if ok else e('cross')} <b>Ордер #{order['id']}</b>\n"
+                f"{'Proof подтверждён.' if ok else 'Proof отклонён. Отправь фото ещё раз.'}",
+                title="Результат проверки"
+            )
         except Exception:
             pass
     await cb.answer(mark)
