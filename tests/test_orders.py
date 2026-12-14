@@ -153,6 +153,14 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["seller_id"], 202)
 
+        # После отмены тот же исходный месседж можно использовать повторно.
+        self.assertTrue(await self.db.cancel_order(first))
+        retried = await self.db.create_manual_order(
+            chat_id=-100123, buyer_id=101, seller_id=303, amount=25.1,
+            reply_msg_id=7001
+        )
+        self.assertIsNotNone(retried)
+
     async def test_existing_database_gets_new_columns_without_data_loss(self):
         with tempfile.TemporaryDirectory() as folder:
             path = folder + "/bot.db"
@@ -182,6 +190,30 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(order)
             self.assertEqual(order["buyer_id"], 101)
             self.assertTrue(indexes)
+            await upgraded.close()
+
+    async def test_legacy_manual_order_index_is_migrated(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = folder + "/legacy.db"
+            original = DB(path)
+            await original.init()
+            await original.close()
+
+            raw = sqlite3.connect(path)
+            raw.execute("DROP INDEX IF EXISTS uq_orders_manual_reply")
+            raw.execute(
+                "CREATE UNIQUE INDEX uq_orders_manual_reply "
+                "ON orders(chat_id, reply_msg_id) WHERE reply_msg_id IS NOT NULL"
+            )
+            raw.commit()
+            raw.close()
+
+            upgraded = DB(path)
+            await upgraded.init()
+            index = await upgraded._one(
+                "SELECT sql FROM sqlite_master WHERE type='index' AND name='uq_orders_manual_reply'"
+            )
+            self.assertIn("status='ok'", index["sql"].lower())
             await upgraded.close()
 
     async def test_manual_order_does_not_require_an_active_offer(self):
