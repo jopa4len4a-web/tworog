@@ -82,7 +82,7 @@ def _render_pillow(title: str, body: str, eyebrow: str) -> bytes:
             glow = max(0, 1 - (((x - 850) / 650) ** 2 + ((y - 40) / 500) ** 2) ** .5)
             px[x, y] = (int(16 + 10*t + 10*glow), int(19 + 12*t + 13*glow), int(25 + 15*t + 17*glow))
     draw = ImageDraw.Draw(im)
-    draw.rounded_rectangle((26, 26, 974, 574), radius=38, fill=(255,255,255,5), outline=(115,128,148), width=2)
+    draw.rounded_rectangle((26, 26, 974, 574), radius=38, fill=(30,35,44), outline=(115,128,148), width=2)
     draw.line((66, 28, 934, 28), fill=(190,199,213), width=2)
     eyebrow_font = _font(19, True)
     title_font = _font(48, True)
