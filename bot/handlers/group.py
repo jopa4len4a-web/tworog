@@ -5,7 +5,7 @@ import time
 from html import escape
 
 from aiogram import Bot, F, Router
-from aiogram.filters import Filter
+from aiogram.filters import Command, CommandObject, Filter
 from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
@@ -125,6 +125,7 @@ async def on_close(m: Message, bot: Bot, db: DB):
 
 
 # ---------- балансы: активные хавы для селлеров ----------
+@router.message(Command(commands=["offers", "balances"]))
 @router.message(F.text.regexp(r"(?i)^\s*/?(?:балансы|балики)\s*$"))
 async def cmd_balances(m: Message, bot: Bot, db: DB):
     if not m.from_user or not await is_seller(bot, m.chat.id, m.from_user.id):
@@ -160,6 +161,15 @@ async def cmd_balances(m: Message, bot: Bot, db: DB):
             body += "\n\nЧтобы закрыть ордер, ответь <code>+сумма</code> на любое сообщение покупателя."
         await send_text(m, body)
 
+
+
+@router.message(Command("calc"))
+async def cmd_calc(m: Message, command: CommandObject):
+    expression = (command.args or "").strip()
+    result = parse_calc(expression)
+    if result is None:
+        return await send_text(m, "Формат: <code>/calc 7200/88</code> или <code>/calc 25×4</code>.")
+    await send_text(m, f"{e('calc')} <b>Калькулятор</b>\n<code>{escape(expression)}</code> = <b>{fmt(result, 4)}</b>")
 
 
 # ---------- калькулятор + приём «хав» ----------
