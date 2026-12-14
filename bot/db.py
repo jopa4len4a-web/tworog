@@ -50,7 +50,12 @@ class DB:
             await self.c.execute("ALTER TABLE orders ADD COLUMN proof_token TEXT")
         if "reply_msg_id" not in columns:
             await self.c.execute("ALTER TABLE orders ADD COLUMN reply_msg_id INTEGER")
-        # Один ответ селлера — один ручной ордер на конкретное сообщение.
+        # Обновляем старую версию индекса, не блокируя повтор после отменённого ордера.
+        index = await self._one(
+            "SELECT sql FROM sqlite_master WHERE type='index' AND name='uq_orders_manual_reply'")
+        if index and "status='ok'" not in (index["sql"] or "").lower():
+            await self.c.execute("DROP INDEX uq_orders_manual_reply")
+        # Один действующий ручной ордер на конкретное сообщение.
         await self.c.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_manual_reply "
             "ON orders(chat_id, reply_msg_id) WHERE reply_msg_id IS NOT NULL AND status='ok'")
