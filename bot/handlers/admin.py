@@ -1,4 +1,5 @@
 from aiogram import Bot, F, Router
+from ..vector import answer_card
 from aiogram.filters import Command, CommandObject
 from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -27,7 +28,7 @@ def panel_kb():
 @router.message(Command("admin"))
 async def admin(m: Message, db: DB):
     c = await db.counts()
-    await m.answer(f"{e('shield')} <b>Админка</b>\nПользователей: <b>{c['users']}</b> · "
+    await answer_card(m, f"{e('shield')} <b>Админка</b>\nПользователей: <b>{c['users']}</b> · "
                    f"открытых позиций: <b>{c['open_offers']}</b>\n\n"
                    "<code>/cancel номер</code> — отменить ордер\n"
                    "<code>/setrank @user Власть</code> — выдать ранг (<code>clear</code> — снять)\n"
