@@ -107,10 +107,14 @@ async def cb_top(cb: CallbackQuery, db: DB):
     _, role, period = cb.data.split(":")
     rows = await db.top(cb.message.chat.id, period_since(period), role)
     try:
-        await edit_card(
+        body = top_text(rows, period, role)
+        markup = period_kb(period, role)
+        updated = await edit_card(
             cb.bot, cb.message.chat.id, cb.message.message_id,
-            top_text(rows, period, role), reply_markup=period_kb(period, role)
+            body, reply_markup=markup
         )
+        if updated is None:
+            await send_card(cb.message, body, reply_markup=markup)
     except Exception:
         await cb.answer("Не удалось обновить карточку", show_alert=True)
         return
