@@ -1,4 +1,5 @@
 from aiogram import Bot, F, Router
+from ..vector import answer_card
 from aiogram.filters import CommandObject, CommandStart
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
@@ -23,7 +24,7 @@ async def start(m: Message, command: CommandObject):
     arg = command.args or ""
     if arg.startswith("proof_") and (oid := _order_id(arg[6:])):
         pending[m.from_user.id] = oid
-        return await m.answer(f"{e('photo')} Отправь фото закрытого ордера <b>#{oid}</b> одним сообщением.")
+        return await answer_card(m, f"{e('photo')} Отправь фото закрытого ордера <b>#{oid}</b> одним сообщением.")
     await m.answer(f"{e('shield')} <b>Привет!</b> Я веду ордера в чате: принимаю позиции, "
                    "считаю обороты, статусы и рейтинг.\n\nДобавь меня в группу и напиши <code>/help</code>.")
 
