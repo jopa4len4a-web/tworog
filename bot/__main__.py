@@ -8,6 +8,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
 from . import emojigen, fonts
+from .vector import edit_card
 from .config import cfg
 from .db import DB
 from .handlers import admin, group, moderation, private, usercmds
@@ -21,9 +22,11 @@ async def expire_loop(bot: Bot, db: DB):
             for o in await db.expire_due():
                 if o["bot_msg_id"]:
                     try:
-                        await bot.edit_message_text(
+                        await edit_card(
+                            bot, o["chat_id"], o["bot_msg_id"],
                             offer_text(norm_positions(json.loads(o["positions"])), cfg.offer_ttl_min, "expired"),
-                            chat_id=o["chat_id"], message_id=o["bot_msg_id"], reply_markup=None)
+                            reply_markup=None
+                        )
                     except Exception:
                         pass
         except Exception:
