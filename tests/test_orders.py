@@ -3,7 +3,7 @@ import sqlite3
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -192,8 +192,23 @@ class CardRenderTests(unittest.TestCase):
         raw = render_card("Проверка", "Кириллица и ордер #123")
         image = Image.open(BytesIO(raw))
         self.assertEqual(image.format, "PNG")
-        self.assertEqual(image.size[0], 1000)
+        self.assertEqual(image.size[0], 1200)
         self.assertGreater(image.size[1], 300)
+
+    def test_card_body_text_is_actually_rasterized_and_visible(self):
+        first = Image.open(BytesIO(render_card("Проверка", "Сумма: 123 USDT"))).convert("RGB")
+        second = Image.open(BytesIO(render_card("Проверка", "Сумма: 987 USDT"))).convert("RGB")
+        self.assertEqual(first.size, second.size)
+        # Changing only the table value must change pixels in the content area.
+        first_body = first.crop((70, 210, 1130, first.height - 110))
+        second_body = second.crop((70, 210, 1130, second.height - 110))
+        diff = ImageChops.difference(first_body, second_body)
+        self.assertIsNotNone(diff.getbbox())
+        bright = sum(
+            count for value, count in enumerate(first_body.convert("L").histogram())
+            if value >= 170
+        )
+        self.assertGreater(bright, 150)
 
     def test_profile_card_is_a_valid_png(self):
         raw = make_card(
