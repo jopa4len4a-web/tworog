@@ -14,7 +14,7 @@ from bot.card import make_card
 from bot.db import DB
 from bot.vector import edit_card, render_card
 from bot import svgicons
-from bot.utils import parse_close, parse_offer
+from bot.utils import paginate_text_blocks, parse_close, parse_offer
 from scripts.backup_db import create_backup
 from scripts.backup_loop import backup_once
 
@@ -215,6 +215,24 @@ class OfferParserTests(unittest.TestCase):
 
     def test_short_thousands_range(self):
         self.assertEqual(parse_offer("хав 3-5к"), [(3000.0, 5000.0, "")])
+
+    def test_payment_comment_is_bounded(self):
+        parsed = parse_offer("хав 3000 " + "комментарий " * 30)
+        self.assertEqual(len(parsed), 1)
+        self.assertLessEqual(len(parsed[0][2]), 80)
+
+    def test_text_pagination_uses_utf16_units_and_preserves_blocks(self):
+        blocks = ["🙂" * 400 for _ in range(4)]
+        pages = paginate_text_blocks(blocks, max_units=1000, max_lines=48)
+        flattened = [block for page in pages for block in page]
+        self.assertEqual(flattened, blocks)
+        for page in pages:
+            units = sum(len(block.encode("utf-16-le")) // 2 + 2 for block in page)
+            self.assertLessEqual(units, 1000)
+
+    def test_text_pagination_rejects_a_single_oversized_block(self):
+        with self.assertRaises(ValueError):
+            paginate_text_blocks(["🙂" * 600], max_units=1000)
 
     def test_close_amount_and_ruble_rate(self):
         self.assertEqual(parse_close("+25.1"), (True, 25.1))
