@@ -1,3 +1,4 @@
+import asyncio
 import sqlite3
 from io import BytesIO
 
@@ -65,14 +66,32 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
         )
         offer = await self.db.offer_by_id(offer_id)
 
-        first = await self.db.close_order(offer, seller_id=202, amount=25.1)
-        second = await self.db.close_order(offer, seller_id=303, amount=25.1)
+        first, second = await asyncio.gather(
+            self.db.close_order(offer, seller_id=202, amount=25.1),
+            self.db.close_order(offer, seller_id=303, amount=25.1),
+        )
 
-        self.assertIsNotNone(first)
-        self.assertIsNone(second)
+        self.assertEqual(sum(order_id is not None for order_id in (first, second)), 1)
         rows = await self.db._all("SELECT * FROM orders")
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["seller_id"], 202)
+
+    async def test_concurrent_new_havs_leave_only_one_active_position(self):
+        results = await asyncio.gather(
+            self.db.create_offer_replacing(
+                -100123, 101, 620, [(None, 4500, "")], 30
+            ),
+            self.db.create_offer_replacing(
+                -100123, 101, 621, [(None, 3500, "")], 30
+            ),
+        )
+        active = await self.db.open_offers(-100123)
+        all_offers = await self.db._all("SELECT * FROM offers WHERE chat_id=? AND buyer_id=?", (-100123, 101))
+
+        self.assertEqual(len(results), 2)
+        self.assertEqual(len(active), 1)
+        self.assertEqual(len(all_offers), 2)
+        self.assertEqual(sum(row["status"] == "cancelled" for row in all_offers), 1)
 
     async def test_new_hav_supersedes_only_same_buyers_active_havs(self):
         old_id = await self.db.create_offer(
@@ -162,23 +181,22 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.db.set_proof(order_id, "file-cancelled"))
 
     async def test_manual_order_can_only_close_a_message_once(self):
-        first = await self.db.create_manual_order(
-            chat_id=-100123, buyer_id=101, seller_id=202, amount=25.1,
-            reply_msg_id=7001
-        )
-        second = await self.db.create_manual_order(
-            chat_id=-100123, buyer_id=101, seller_id=303, amount=25.1,
-            reply_msg_id=7001
+        first, second = await asyncio.gather(
+            self.db.create_manual_order(
+                chat_id=-100123, buyer_id=101, seller_id=202, amount=25.1,
+                reply_msg_id=7001
+            ),
+            self.db.create_manual_order(
+                chat_id=-100123, buyer_id=101, seller_id=303, amount=25.1,
+                reply_msg_id=7001
+            ),
         )
 
-        self.assertIsNotNone(first)
-        self.assertIsNone(second)
+        self.assertEqual(sum(order_id is not None for order_id in (first, second)), 1)
         rows = await self.db._all("SELECT * FROM orders WHERE reply_msg_id=?", (7001,))
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["seller_id"], 202)
-
-        # После отмены тот же исходный месседж можно использовать повторно.
-        self.assertTrue(await self.db.cancel_order(first))
+        winning_id = rows[0]["id"]
+        self.assertTrue(await self.db.cancel_order(winning_id))
         retried = await self.db.create_manual_order(
             chat_id=-100123, buyer_id=101, seller_id=303, amount=25.1,
             reply_msg_id=7001
