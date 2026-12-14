@@ -17,6 +17,13 @@ logging.basicConfig(
 log = logging.getLogger("backup")
 
 
+def backup_once(database: Path, keep: int):
+    """Create a snapshot if the database is ready; otherwise return None."""
+    if not database.is_file():
+        return None
+    return create_backup(database, keep=keep)
+
+
 def main() -> None:
     database = Path(os.getenv("DB_PATH", "/app/data/bot.db"))
     keep = max(1, int(os.getenv("BACKUP_KEEP", "14")))
@@ -24,13 +31,12 @@ def main() -> None:
 
     log.info("Automatic database backup enabled: every %s seconds; keep=%s", interval, keep)
     while True:
-        if not database.is_file():
-            log.info("Database not created yet: %s", database)
-            time.sleep(30)
-            continue
-
         try:
-            target = create_backup(database, keep=keep)
+            target = backup_once(database, keep=keep)
+            if target is None:
+                log.info("Database not created yet: %s", database)
+                time.sleep(30)
+                continue
             log.info("Verified SQLite backup created: %s", target)
             time.sleep(interval)
         except Exception:
