@@ -1,5 +1,6 @@
 """Команды пользователей — русскими словами и без «/»: я, профиль, статус, топ, стата, помощь."""
 import asyncio
+from ..vector import send_card, answer_card
 import io
 import re
 
@@ -54,7 +55,7 @@ async def _target_row(m: Message, db: DB):
 async def cmd_profile(m: Message, bot: Bot, db: DB):
     row = await _target_row(m, db)
     if not row:
-        return await m.reply("Не нашёл такого пользователя — он ещё не писал в чате.")
+        return await send_card(m, "Не нашёл такого пользователя — он ещё не писал в чате.")
     st = await db.user_stats(row["user_id"])
     rank = rank_for(st["b_max"], st["b_sum"], row["rank_override"])
     caption = profile_caption(row, st, rank)
