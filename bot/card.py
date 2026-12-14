@@ -38,18 +38,15 @@ def make_card(*, user_id: int, name: str, username: str | None, rank: str, order
               best: float, days: int, avatar: bytes | None, next_name: str | None = None,
               progress: float = 0.0) -> bytes:
     W, H = 1200, 660
-    im = Image.new("RGB", (W, H), "#25282e")
-    px = im.load()
+    # A Pillow-resized gradient keeps the graphite card quick to render even
+    # on small BotHost instances; no nested Python loop over all 792k pixels.
+    strip = Image.new("RGB", (1, H))
+    pixels = strip.load()
     top, bottom = (75, 80, 88), (27, 29, 33)
-    phase = (user_id % 628) / 100
     for y in range(H):
         t = y / (H - 1)
-        base = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
-        for x in range(W):
-            glow = max(0, 1 - math.sqrt(((x - 210) / 620) ** 2 + ((y - 40) / 500) ** 2))
-            wave = 2 * math.sin(x / 95 + phase) * (1 - t)
-            px[x, y] = tuple(max(0, min(255, int(base[i] + glow * (17 + i * 2) + wave)))
-                             for i in range(3))
+        pixels[0, y] = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
+    im = strip.resize((W, H), Image.Resampling.BILINEAR)
 
     d = ImageDraw.Draw(im)
     d.rounded_rectangle((25, 25, 1175, 635), radius=38,
