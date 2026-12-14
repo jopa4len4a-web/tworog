@@ -1,3 +1,5 @@
+from html import escape
+
 from aiogram import Bot, F, Router
 from ..vector import answer_card, send_card_to
 from aiogram.filters import Command, CommandObject
@@ -48,8 +50,12 @@ async def adm_stats(cb: CallbackQuery, db: DB):
 async def adm_last(cb: CallbackQuery, db: DB):
     rows = await db.last_orders(10)
     t = f"{e('list')} <b>Последние ордеры</b>\n\n"
-    t += "\n".join(f"<b>#{r['id']}</b> {r['bname'] or r['buyer_id']} ← {r['sname'] or r['seller_id']} · "
-                   f"<b>{money(r['amount'])}</b>{' ✅' if r['verified'] else ''}" for r in rows) or "<i>пусто</i>"
+    t += "\n".join(
+        f"<b>#{r['id']}</b> {escape(str(r['bname'] or r['buyer_id']))} ← "
+        f"{escape(str(r['sname'] or r['seller_id']))} · "
+        f"<b>{money(r['amount'])}</b>{' ✅' if r['verified'] else ''}"
+        for r in rows
+    ) or "<i>пусто</i>"
     await answer_card(cb.message, t)
     await cb.answer()
 
@@ -62,7 +68,7 @@ async def genemoji(m: Message, bot: Bot, command: CommandObject):
     try:
         name, n = await emojigen.generate(bot, m.from_user.id, ver)
     except Exception as ex:
-        return await answer_card(m, f"❌ Не вышло: <code>{ex}</code>\nУбедись, что ты нажимал /start у бота.")
+        return await answer_card(m, f"❌ Не вышло: <code>{escape(str(ex))}</code>\nУбедись, что ты нажимал /start у бота.")
     await answer_card(m, f"✅ Готово: <b>{n}</b> эмодзи подключено.\nhttps://t.me/addemoji/{name}")
 
 
@@ -83,7 +89,7 @@ async def setrank(m: Message, command: CommandObject, db: DB):
     if not u:
         return await answer_card(m, f"{e('cross')} Пользователь не найден (он должен хоть раз писать в чате).")
     await db.set_rank_override(u["user_id"], None if parts[1].lower() == "clear" else parts[1])
-    await answer_card(m, f"{e('check')} Готово: {name_of(u)} → <b>{parts[1]}</b>")
+    await answer_card(m, f"{e('check')} Готово: {name_of(u)} → <b>{escape(parts[1])}</b>")
 
 
 @router.callback_query(F.data.startswith("pf:"))
@@ -105,7 +111,7 @@ async def proof_decision(cb: CallbackQuery, bot: Bot, db: DB):
             pass
         return await cb.answer("Этот proof уже проверен или заменён новым", show_alert=True)
     mark = "✅ Подтверждён" if ok else "❌ Отклонён"
-    await cb.message.edit_caption(caption=(cb.message.html_text or "") + f"\n\n<b>{mark}</b> · {cb.from_user.full_name}",
+    await cb.message.edit_caption(caption=(cb.message.html_text or "") + f"\n\n<b>{mark}</b> · {escape(cb.from_user.full_name)}",
                                   reply_markup=None)
     for uid in {order["seller_id"], order["buyer_id"]} if ok else {order["seller_id"]}:
         try:
