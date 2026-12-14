@@ -1,6 +1,6 @@
 """Ордера в группе: приём «хав», закрытие селлером, отмена, калькулятор."""
 import json
-from ..vector import send_card
+from ..vector import edit_card, send_card
 import time
 from html import escape
 
@@ -46,7 +46,12 @@ async def cb_cancel(cb: CallbackQuery, db: DB):
         return await cb.answer("Это не твоя позиция", show_alert=True)
     if await db.set_offer_status(offer["id"], "cancelled"):
         pos = norm_positions(json.loads(offer["positions"]))
-        await send_card(cb.message, offer_text(pos, cfg.offer_ttl_min, "cancelled"))
+        updated = await edit_card(
+            cb.bot, cb.message.chat.id, cb.message.message_id,
+            offer_text(pos, cfg.offer_ttl_min, "cancelled"), reply_markup=None
+        )
+        if updated is None:
+            await send_card(cb.message, offer_text(pos, cfg.offer_ttl_min, "cancelled"))
     await cb.answer()
 
 
@@ -175,6 +180,19 @@ async def on_text(m: Message, bot: Bot, db: DB):
     if not positions:
         return
     await reg(db, m.from_user)
+    # Новая позиция того же покупателя заменяет предыдущие активные «хавы».
+    superseded = await db.supersede_offers(m.chat.id, m.from_user.id)
+    for previous in superseded:
+        if not previous["bot_msg_id"]:
+            continue
+        try:
+            old_positions = norm_positions(json.loads(previous["positions"]))
+            await edit_card(
+                bot, m.chat.id, previous["bot_msg_id"],
+                offer_text(old_positions, cfg.offer_ttl_min, "replaced"), reply_markup=None
+            )
+        except Exception:
+            pass
     oid = await db.create_offer(m.chat.id, m.from_user.id, m.message_id, positions, cfg.offer_ttl_min)
     await db.touch_day(m.from_user.id)
     kb = InlineKeyboardBuilder()
