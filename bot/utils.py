@@ -70,7 +70,8 @@ def parse_amounts(line: str) -> tuple[float | None, float, str] | None:
 
 
 def parse_offer(text: str, max_pos: int = 5) -> list[tuple[float | None, float, str]]:
-    """«хав 3000-3500 qr» -> [(3000, 3500, 'qr')]; «хав 4500» -> [(None, 4500, '')] (до 4500)."""
+    """«хав 3000-3500 qr» или «/hav 3000-3500 qr» -> позиция."""
+    text = re.sub(r"^\s*/hav(?:@\w+)?\b", "хав", text, count=1, flags=re.I)
     if not KW.search(text):
         return []
     out = []
