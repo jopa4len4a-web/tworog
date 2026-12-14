@@ -1,0 +1,88 @@
+import unittest
+
+from aiogram.types import (
+    BotCommandScopeAllGroupChats,
+    BotCommandScopeAllPrivateChats,
+    BotCommandScopeChat,
+)
+
+from bot.commands import (
+    GROUP_COMMANDS,
+    MODERATION_COMMANDS,
+    OWNER_COMMANDS,
+    PRIVATE_COMMANDS,
+    install_command_menus,
+)
+from bot.texts import help_text
+from bot.utils import parse_offer
+
+
+class CommandCatalogTests(unittest.TestCase):
+    def test_group_catalog_covers_every_public_and_moderation_command(self):
+        names = {name for name, _ in GROUP_COMMANDS + MODERATION_COMMANDS}
+        self.assertEqual(
+            names,
+            {
+                "help", "hav", "profile", "status", "top", "stats", "offers", "calc",
+                "ban", "unban", "mute", "unmute", "modlog",
+            },
+        )
+
+    def test_private_and_owner_catalogs_include_all_private_controls(self):
+        self.assertEqual(
+            {name for name, _ in PRIVATE_COMMANDS},
+            {"start", "help", "proof"},
+        )
+        self.assertEqual(
+            {name for name, _ in OWNER_COMMANDS},
+            {"admin", "cancel", "setrank", "genemoji"},
+        )
+
+    def test_help_mentions_every_group_and_proof_command(self):
+        body = help_text(60)
+        for command in (
+            "/hav", "/profile", "/status", "/top", "/stats", "/offers",
+            "/calc", "/ban", "/unban", "/mute", "/unmute", "/modlog", "/proof",
+        ):
+            with self.subTest(command=command):
+                self.assertIn(command, body)
+
+    def test_slash_hav_uses_the_same_parser_as_localized_hav(self):
+        self.assertEqual(
+            parse_offer("/hav 3000-3500 qr"),
+            [(3000.0, 3500.0, "qr")],
+        )
+
+
+class CommandMenuInstallTests(unittest.IsolatedAsyncioTestCase):
+    async def test_group_private_and_owner_scopes_are_registered(self):
+        class FakeBot:
+            def __init__(self):
+                self.calls = []
+
+            async def set_my_commands(self, commands, scope=None):
+                self.calls.append((commands, scope))
+
+        bot = FakeBot()
+        await install_command_menus(bot, [111, 111, 222])
+
+        self.assertEqual(len(bot.calls), 4)
+        self.assertIsInstance(bot.calls[0][1], BotCommandScopeAllGroupChats)
+        self.assertIsInstance(bot.calls[1][1], BotCommandScopeAllPrivateChats)
+        self.assertIsInstance(bot.calls[2][1], BotCommandScopeChat)
+        self.assertIsInstance(bot.calls[3][1], BotCommandScopeChat)
+
+        group_names = {item.command for item in bot.calls[0][0]}
+        self.assertEqual(
+            group_names,
+            {name for name, _ in GROUP_COMMANDS + MODERATION_COMMANDS},
+        )
+        owner_names = {item.command for item in bot.calls[2][0]}
+        self.assertEqual(
+            owner_names,
+            {name for name, _ in PRIVATE_COMMANDS + OWNER_COMMANDS},
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
