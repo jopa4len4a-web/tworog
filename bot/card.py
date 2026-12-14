@@ -1,213 +1,134 @@
-"""Карточка профиля (PNG). Чистая векторная графика: графит, плавные линии, стекло, без пикселей.
-Рисуем в 2× и уменьшаем — все края сглажены."""
+"""Profile card authored as SVG; rasterized only for Telegram photo transport."""
+import base64
 import io
+from html import escape
 import math
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image
 
-from . import fonts
 from .config import CURRENCY, FRAME_DAYS
 from .utils import fmt
 
-W, H, SS = 1200, 660, 2
-SILVER = (226, 230, 236)
-STEEL = (96, 103, 115)
-WHITE = (244, 246, 249)
-MUTED = (150, 157, 168)
+W, H = 1200, 660
 
 
-def _s(v):
-    return int(round(v * SS))
+def _avatar_data(raw: bytes | None) -> str | None:
+    if not raw:
+        return None
+    try:
+        im = Image.open(io.BytesIO(raw)).convert("RGB")
+        out = io.BytesIO()
+        im.save(out, format="PNG", optimize=True)
+        return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode("ascii")
+    except Exception:
+        return None
 
 
-def _lerp(a, b, t):
-    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(len(a)))
-
-
-def _text_w(d, txt, f, spacing=0.0):
-    return d.textlength(txt, font=f) + spacing * max(0, len(txt) - 1)
-
-
-def _text(d, xy, txt, f, fill, spacing=0.0, anchor="l"):
-    x, y = xy
-    if anchor == "r":
-        x -= _text_w(d, txt, f, spacing)
-    if not spacing:
-        d.text((x, y), txt, font=f, fill=fill)
-        return
-    for ch in txt:
-        d.text((x, y), ch, font=f, fill=fill)
-        x += d.textlength(ch, font=f) + spacing
-
-
-def _fit(d, txt, size, maxw):
-    f = fonts.load(_s(size))
-    while _text_w(d, txt, f) > _s(maxw) and size > 30:
-        size -= 2
-        f = fonts.load(_s(size))
-    if _text_w(d, txt, f) > _s(maxw):
-        while txt and _text_w(d, txt + "…", f) > _s(maxw):
-            txt = txt[:-1]
-        txt += "…"
-    return txt, f
-
-
-def _blend(img, fn):
-    """Полупрозрачные элементы: рисуем на слое и смешиваем (ImageDraw на RGBA не смешивает альфу)."""
-    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    fn(ImageDraw.Draw(layer))
-    img.alpha_composite(layer)
-
-
-def _background(seed: int) -> Image.Image:
-    img = Image.new("RGBA", (_s(W), _s(H)))
-    d = ImageDraw.Draw(img)
-    for y in range(_s(H)):
-        d.line([(0, y), (_s(W), y)], fill=_lerp((12, 13, 16), (31, 33, 38), y / _s(H)) + (255,))
-    # мягкий свет за аватаром и в правом верхнем углу
-    glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    g = ImageDraw.Draw(glow)
-    g.ellipse([_s(-20), _s(110), _s(520), _s(560)], fill=(255, 255, 255, 34))
-    g.ellipse([_s(780), _s(-160), _s(1300), _s(260)], fill=(150, 165, 190, 26))
-    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(_s(70))))
-    # плавные линии-волны (справа, к левому краю растворяются)
-    waves = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    wd = ImageDraw.Draw(waves)
-    ph = (seed % 628) / 100.0
-    n = 26
-    for i in range(n):
-        t = i / (n - 1)
-        near = max(0.0, 1 - abs(t - 0.5) * 2)
-        col = _lerp(STEEL, SILVER, near ** 2) + (int(60 + 150 * near ** 1.4),)
-        pts = []
-        for x in range(0, W + 6, 6):
-            y = (H * 0.50 + (t - 0.5) * 250 * (0.55 + 0.45 * math.sin(x / 340 + ph))
-                 + 46 * math.sin(x / 190 + ph + t * 2.2) + 22 * math.sin(x / 85 - ph + t * 4))
-            pts.append((_s(x), _s(y)))
-        wd.line(pts, fill=col, width=_s(1.6 if near > 0.7 else 1.1), joint="curve")
-    fade = Image.linear_gradient("L").rotate(90).resize(img.size)
-    fade = Image.eval(fade, lambda v: max(0, min(255, int((v - 40) * 1.4))))      # слева 0 -> справа 255
-    a = ImageChops.multiply(waves.getchannel("A"), fade)
-    waves.putalpha(a)
-    img.alpha_composite(waves.filter(ImageFilter.GaussianBlur(_s(3))))
-    img.alpha_composite(waves)
-    return img
-
-
-def _ring(img, cx, cy, r, width, framed):
-    """Кольцо вокруг аватара: серебряный градиент (с рамкой) или тонкое тёмное."""
-    d = ImageDraw.Draw(img)
-    if not framed:
-        d.ellipse([cx - r - width, cy - r - width, cx + r + width, cy + r + width],
-                  outline=(78, 84, 95, 255), width=_s(3))
-        return
-    glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse([cx - r - width, cy - r - width, cx + r + width, cy + r + width],
-                                 outline=SILVER + (200,), width=width)
-    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(_s(14))))
-    steps = 360
-    for k in range(steps):
-        a0 = k * 360 / steps - 90
-        t = (math.sin(math.radians(a0 + 90 - 40)) + 1) / 2
-        col = _lerp((120, 128, 142), (252, 253, 255), t) + (255,)
-        d.arc([cx - r - width, cy - r - width, cx + r + width, cy + r + width], a0, a0 + 360 / steps + 0.6,
-              fill=col, width=width)
+def _fit_name(name: str, max_chars: int = 24) -> str:
+    name = name.strip() or "Участник"
+    return name if len(name) <= max_chars else name[:max_chars - 1] + "…"
 
 
 def make_card(*, user_id: int, name: str, username: str | None, rank: str, orders: int, turnover: float,
               best: float, days: int, avatar: bytes | None, next_name: str | None = None,
               progress: float = 0.0) -> bytes:
     framed = days >= FRAME_DAYS
-    img = _background(user_id)
-    d = ImageDraw.Draw(img)
-
-    # стеклянная панель
-    panel = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    pd = ImageDraw.Draw(panel)
-    box = [_s(34), _s(34), _s(W - 34), _s(H - 34)]
-    pd.rounded_rectangle(box, radius=_s(44), fill=(255, 255, 255, 9), outline=(255, 255, 255, 44), width=_s(2))
-    pd.rounded_rectangle([_s(36), _s(36), _s(W - 36), _s(H - 36)], radius=_s(42), outline=(0, 0, 0, 60), width=_s(1))
-    img.alpha_composite(panel)
-
-    # аватар
-    size = 290
-    cx, cy = _s(52 + 40 + size / 2 + 20), _s(H / 2)
-    r = _s(size / 2)
-    if avatar:
-        av = Image.open(io.BytesIO(avatar)).convert("RGBA")
-        m = min(av.size)
-        av = av.crop(((av.width - m) // 2, (av.height - m) // 2, (av.width + m) // 2, (av.height + m) // 2))
-        av = av.resize((r * 2, r * 2), Image.LANCZOS)
-    else:
-        av = Image.new("RGBA", (r * 2, r * 2), (40, 43, 50, 255))
-        ad = ImageDraw.Draw(av)
-        ff = fonts.load(_s(150))
-        ad.text((r, r), (name[:1] or "?").upper(), font=ff, fill=(214, 219, 227, 255), anchor="mm")
-    mask = Image.new("L", av.size, 0)
-    ImageDraw.Draw(mask).ellipse([0, 0, av.width - 1, av.height - 1], fill=255)
-    _ring(img, cx, cy, r, _s(11 if framed else 3), framed)
-    img.paste(av, (cx - r, cy - r), mask)
-    if framed:                                   # значок «рамка открыта»
-        bx, by, br = cx + int(r * 0.72), cy + int(r * 0.72), _s(27)
-        d.ellipse([bx - br, by - br, bx + br, by + br], fill=SILVER + (255,), outline=(20, 22, 26, 255), width=_s(4))
-        d.line([(bx - _s(11), by + _s(1)), (bx - _s(3), by + _s(9)), (bx + _s(12), by - _s(9))],
-               fill=(24, 26, 30, 255), width=_s(5), joint="curve")
-
-    # правая часть
-    x0 = 468
-    lab = fonts.load(_s(22))
-    _text(d, (_s(x0), _s(88)), "ПРОФИЛЬ", lab, MUTED, spacing=_s(7))
-    txt, f = _fit(d, name, 68, W - x0 - 80)
-    _text(d, (_s(x0), _s(122)), txt, f, WHITE)
-    if username:
-        _text(d, (_s(x0), _s(206)), "@" + username, fonts.load(_s(30)), (170, 178, 190))
-
-    # статус-«таблетка»
-    pf = fonts.load(_s(27))
-    pw = int(_text_w(d, rank, pf)) + _s(44)
-    py = _s(264)
-    pill = Image.new("RGBA", (pw, _s(54)), (0, 0, 0, 0))
-    pg = ImageDraw.Draw(pill)
-    for y in range(_s(54)):
-        pg.line([(0, y), (pw, y)], fill=_lerp((244, 246, 249), (176, 183, 194), y / _s(54)) + (255,))
-    pm = Image.new("L", pill.size, 0)
-    ImageDraw.Draw(pm).rounded_rectangle([0, 0, pw - 1, _s(54) - 1], radius=_s(27), fill=255)
-    img.paste(pill, (_s(x0), py), pm)
-    d.text((_s(x0) + _s(22), py + _s(27)), rank, font=pf, fill=(22, 24, 28), anchor="lm")
-
-    # три показателя
-    stats = [("ОРДЕРОВ", str(orders)), (f"ОБОРОТ, {CURRENCY}", fmt(turnover)), ("ЛУЧШИЙ ОРДЕР", fmt(best))]
-    colw = (W - 34 - 60 - x0) / 3
-    big, cap = fonts.load(_s(50)), fonts.load(_s(17))
-    for i, (c, v) in enumerate(stats):
-        sx = x0 + i * colw
+    avatar_uri = _avatar_data(avatar)
+    initials = escape((name.strip() or "?")[0].upper())
+    safe_name = escape(_fit_name(name))
+    safe_user = escape("@" + username) if username else ""
+    safe_rank = escape(rank)
+    safe_next = escape(next_name or "Максимальный статус")
+    progress = max(0.0, min(1.0, float(progress))) if next_name else 1.0
+    pct = round(progress * 100)
+    wave_paths = []
+    phase = (user_id % 628) / 100.0
+    for i in range(17):
+        points = []
+        t = i / 16
+        for x in range(430, 1201, 16):
+            y = 330 + (t - .5) * 250 * (.55 + .45 * math.sin(x / 340 + phase))
+            y += 35 * math.sin(x / 190 + phase + t * 2.2)
+            y += 15 * math.sin(x / 85 - phase + t * 4)
+            points.append(f"{x},{y:.1f}")
+        wave_paths.append(
+            f'<polyline points="{" ".join(points)}" fill="none" stroke="#cbd1dc" '
+            f'stroke-opacity="{0.10 + 0.24 * (1 - abs(t-.5)*2):.3f}" stroke-width="1.5"/>'
+        )
+    avatar = (f'<image href="{avatar_uri}" x="88" y="185" width="290" height="290" '
+              f'preserveAspectRatio="xMidYMid slice" clip-path="url(#avatarClip)"/>'
+              if avatar_uri else
+              f'<text x="233" y="365" text-anchor="middle" font-size="150" font-weight="700" '
+              f'fill="#dce1e9">{initials}</text>')
+    ring = ('<circle cx="233" cy="330" r="157" fill="none" stroke="url(#silver)" stroke-width="12"/>'
+            '<circle cx="233" cy="330" r="166" fill="none" stroke="#ffffff" stroke-opacity=".13" stroke-width="2"/>'
+            if framed else
+            '<circle cx="233" cy="330" r="151" fill="none" stroke="#626a78" stroke-width="3"/>')
+    badge = ('<g transform="translate(348 445)"><circle r="29" fill="#e5e9ef" stroke="#202329" stroke-width="5"/>'
+             '<path d="M-13 1 L-3 11 L15 -12" fill="none" stroke="#252930" stroke-width="7" '
+             'stroke-linecap="round" stroke-linejoin="round"/></g>' if framed else "")
+    stats = [
+        ("ОРДЕРОВ", str(orders)),
+        (f"ОБОРОТ · {CURRENCY}", fmt(turnover)),
+        ("ЛУЧШИЙ ОРДЕР", fmt(best)),
+    ]
+    stat_svg = []
+    for i, (label, value) in enumerate(stats):
+        x = 500 + i * 218
         if i:
-            _blend(img, lambda g, sx=sx: g.line([(_s(sx - 18), _s(352)), (_s(sx - 18), _s(430))],
-                                                fill=(255, 255, 255, 40), width=_s(2)))
-        _text(d, (_s(sx), _s(346)), v, big, WHITE)
-        _text(d, (_s(sx), _s(410)), c, cap, MUTED, spacing=_s(2.2))
-
-    # прогресс до следующего статуса
-    by0, bx1 = 505, W - 34 - 60
-    label = f"До {next_name}" if next_name else "Максимальный статус"
-    _text(d, (_s(x0), _s(466)), label, fonts.load(_s(23)), (186, 192, 202))
-    pct = f"{int(progress * 100)}%" if next_name else "100%"
-    _text(d, (_s(bx1), _s(466)), pct, fonts.load(_s(23)), WHITE, anchor="r")
-    _blend(img, lambda g: g.rounded_rectangle([_s(x0), _s(by0), _s(bx1), _s(by0 + 14)], radius=_s(7),
-                                              fill=(255, 255, 255, 30)))
-    fillw = _s((bx1 - x0) * (progress if next_name else 1.0))
-    if fillw > _s(14):
-        bar_img = Image.new("RGBA", (fillw, _s(14)), (0, 0, 0, 0))
-        bd = ImageDraw.Draw(bar_img)
-        for x in range(fillw):
-            bd.line([(x, 0), (x, _s(14))], fill=_lerp((120, 128, 142), (250, 251, 253), x / fillw) + (255,))
-        bm = Image.new("L", bar_img.size, 0)
-        ImageDraw.Draw(bm).rounded_rectangle([0, 0, fillw - 1, _s(14) - 1], radius=_s(7), fill=255)
-        img.paste(bar_img, (_s(x0), _s(by0)), bm)
-
-    foot = "Рамка активности открыта" if framed else f"До рамки: {min(days, FRAME_DAYS)}/{FRAME_DAYS} активных дней"
-    _text(d, (_s(x0), _s(548)), foot, fonts.load(_s(21)), MUTED)
-
-    out = io.BytesIO()
-    img.convert("RGB").resize((W, H), Image.LANCZOS).save(out, "PNG", optimize=True)
-    return out.getvalue()
+            stat_svg.append(f'<path d="M{x-24} 390 V474" stroke="#ffffff" stroke-opacity=".14"/>')
+        stat_svg.append(
+            f'<text x="{x}" y="432" class="value">{escape(value)}</text>'
+            f'<text x="{x}" y="469" class="label">{escape(label)}</text>'
+        )
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+      width="{W}" height="{H}" viewBox="0 0 {W} {H}">
+      <defs>
+        <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101216"/><stop offset=".55" stop-color="#20242b"/><stop offset="1" stop-color="#111318"/></linearGradient>
+        <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#777f8d"/><stop offset=".48" stop-color="#ffffff"/><stop offset="1" stop-color="#8d96a5"/></linearGradient>
+        <linearGradient id="panel" x2="0" y2="1"><stop stop-color="#ffffff" stop-opacity=".075"/><stop offset="1" stop-color="#ffffff" stop-opacity=".018"/></linearGradient>
+        <linearGradient id="bar" x2="1"><stop stop-color="#7c8594"/><stop offset="1" stop-color="#f4f6fa"/></linearGradient>
+        <radialGradient id="glow"><stop stop-color="#aeb8c8" stop-opacity=".22"/><stop offset="1" stop-color="#aeb8c8" stop-opacity="0"/></radialGradient>
+        <clipPath id="avatarClip"><circle cx="233" cy="330" r="145"/></clipPath>
+      </defs>
+      <rect width="1200" height="660" fill="url(#bg)"/>
+      <circle cx="240" cy="330" r="360" fill="url(#glow)"/>
+      <circle cx="1110" cy="0" r="360" fill="url(#glow)" opacity=".65"/>
+      {"".join(wave_paths)}
+      <rect x="34" y="34" width="1132" height="592" rx="42" fill="url(#panel)" stroke="#ffffff" stroke-opacity=".19" stroke-width="2"/>
+      <path d="M75 35 H1125" stroke="#ffffff" stroke-opacity=".10"/>
+      {ring}
+      <circle cx="233" cy="330" r="145" fill="#292e37"/>
+      {avatar}
+      {badge}
+      <text x="470" y="105" class="eyebrow">TWARAGA  /  PROFILE</text>
+      <text x="468" y="196" class="name">{safe_name}</text>
+      <text x="470" y="239" class="username">{safe_user}</text>
+      <rect x="468" y="270" width="auto" height="0" fill="none"/>
+      <rect x="468" y="270" width="{max(180, min(520, len(rank)*17+54))}" height="54" rx="27" fill="url(#silver)"/>
+      <text x="494" y="306" class="rank">{safe_rank}</text>
+      <path d="M468 354 H1120" stroke="#ffffff" stroke-opacity=".14"/>
+      {"".join(stat_svg)}
+      <text x="470" y="526" class="next">{("До " if next_name else "") + safe_next}</text>
+      <text x="1118" y="526" class="percent" text-anchor="end">{pct}%</text>
+      <rect x="470" y="548" width="648" height="12" rx="6" fill="#ffffff" fill-opacity=".13"/>
+      <rect x="470" y="548" width="{648*progress:.1f}" height="12" rx="6" fill="url(#bar)"/>
+      <text x="470" y="594" class="foot">{"Рамка активности открыта" if framed else f"До рамки активности: {min(days, FRAME_DAYS)}/{FRAME_DAYS} дней"}</text>
+      <style>
+        text {{ font-family: "PT Sans", "DejaVu Sans", Arial, sans-serif; }}
+        .eyebrow {{ fill:#a4adbb; font-size:20px; font-weight:700; letter-spacing:6px; }}
+        .name {{ fill:#f5f6f8; font-size:66px; font-weight:700; }}
+        .username {{ fill:#aab2bf; font-size:29px; }}
+        .rank {{ fill:#202329; font-size:25px; font-weight:700; }}
+        .value {{ fill:#f5f6f8; font-size:43px; font-weight:700; }}
+        .label {{ fill:#9ea7b5; font-size:15px; font-weight:700; letter-spacing:2px; }}
+        .next {{ fill:#c2c9d3; font-size:22px; }}
+        .percent {{ fill:#f5f6f8; font-size:22px; font-weight:700; }}
+        .foot {{ fill:#9ea7b5; font-size:18px; }}
+      </style>
+    </svg>'''
+    try:
+        import cairosvg
+        return cairosvg.svg2png(bytestring=svg.encode("utf-8"), output_width=W, output_height=H)
+    except Exception as exc:
+        raise RuntimeError("Для рендера SVG-карточки нужен cairosvg") from exc
