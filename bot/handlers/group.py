@@ -92,8 +92,14 @@ async def on_close(m: Message, bot: Bot, db: DB):
         if order_id is None:
             return await send_card(m, f"{e('cross')} Позиция уже занята другим селлером или время её действия истекло.")
     else:
-        # Ручной ордер разрешён ответом на любое обычное сообщение покупателя.
-        order_id = await db.create_manual_order(m.chat.id, buyer_id, m.from_user.id, amount)
+        # Ручной ордер разрешён ответом на любое обычное сообщение покупателя,
+        # но одно исходное сообщение нельзя закрыть дважды разными селлерами.
+        order_id = await db.create_manual_order(
+            m.chat.id, buyer_id, m.from_user.id, amount,
+            reply_msg_id=replied.message_id
+        )
+        if order_id is None:
+            return await send_card(m, f"{e('cross')} На это сообщение уже создан ордер.")
 
     await db.touch_day(buyer_id)
     await db.touch_day(m.from_user.id)
