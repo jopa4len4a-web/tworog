@@ -5,6 +5,7 @@ import io
 import re
 
 from aiogram import Bot, F, Router
+from aiogram.filters import Command
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
@@ -119,6 +120,11 @@ async def cb_top(cb: CallbackQuery, db: DB):
         await cb.answer("Не удалось обновить рейтинг", show_alert=True)
         return
     await cb.answer()
+
+
+@router.message(Command("help"))
+async def cmd_help_command(m: Message):
+    await send_text(m, help_text(cfg.offer_ttl_min))
 
 
 @router.message(F.text.regexp(P_HELP))
