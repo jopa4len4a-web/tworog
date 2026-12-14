@@ -48,6 +48,22 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["seller_id"], 202)
 
+    async def test_balances_query_returns_only_active_havs(self):
+        active_id = await self.db.create_offer(
+            chat_id=-100123, buyer_id=101, msg_id=601,
+            positions=[(None, 4500, "")], ttl_min=30
+        )
+        expired_id = await self.db.create_offer(
+            chat_id=-100123, buyer_id=102, msg_id=602,
+            positions=[(None, 3500, "")], ttl_min=30
+        )
+        await self.db.c.execute("UPDATE offers SET expires_at=0 WHERE id=?", (expired_id,))
+        await self.db.c.commit()
+
+        offers = await self.db.open_offers(-100123)
+
+        self.assertEqual([row["id"] for row in offers], [active_id])
+
     async def test_expired_offer_cannot_be_closed(self):
         offer_id = await self.db.create_offer(
             chat_id=-100123, buyer_id=101, msg_id=502,
