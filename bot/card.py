@@ -1,6 +1,5 @@
 """Профильная карточка Twaraga в фирменном графитовом стиле."""
 import io
-import math
 
 from PIL import Image, ImageDraw, ImageFont
 
