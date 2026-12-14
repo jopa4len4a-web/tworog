@@ -1,7 +1,7 @@
 from html import escape
 
 from aiogram import Bot, F, Router
-from ..vector import answer_card, send_card_to
+from ..vector import answer_card, edit_card, send_card_to
 from aiogram.filters import Command, CommandObject
 from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -42,7 +42,10 @@ async def admin(m: Message, db: DB):
 async def adm_stats(cb: CallbackQuery, db: DB):
     blocks = [(t, await db.chat_stats(None, period_since(k)))
               for k, t in [("day", "Сегодня"), ("week", "Неделя"), ("all", "Всё время")]]
-    await answer_card(cb.message, stats_text(blocks, (await db.counts())["open_offers"]))
+    await edit_card(
+        cb.bot, cb.message.chat.id, cb.message.message_id,
+        stats_text(blocks, (await db.counts())["open_offers"]), title="Статистика"
+    )
     await cb.answer()
 
 
@@ -56,7 +59,7 @@ async def adm_last(cb: CallbackQuery, db: DB):
         f"<b>{money(r['amount'])}</b>{' ✅' if r['verified'] else ''}"
         for r in rows
     ) or "<i>пусто</i>"
-    await answer_card(cb.message, t)
+    await edit_card(cb.bot, cb.message.chat.id, cb.message.message_id, t, title="Последние ордера")
     await cb.answer()
 
 
