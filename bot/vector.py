@@ -87,17 +87,16 @@ def _render_pillow(title: str, body: str, eyebrow: str) -> bytes:
     body_top = 225 + title_height
     height = max(410, min(3650, body_top + len(body_lines) * 43 + 112))
 
-    im = Image.new("RGB", (width, height), "#1c1e22")
-    px = im.load()
+    # Build a one-pixel-wide vertical gradient and scale it; avoid millions
+    # of Python per-pixel operations for every Telegram reply card.
+    strip = Image.new("RGB", (1, height))
+    pixels = strip.load()
     top = (74, 79, 87)
     bottom = (28, 30, 34)
     for y in range(height):
         t = y / max(1, height - 1)
-        base = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
-        for x in range(width):
-            glow = max(0.0, 1.0 - (((x - 120) / 760) ** 2 + ((y - 5) / 420) ** 2) ** 0.5)
-            px[x, y] = tuple(min(255, int(base[i] + (20 if i == 0 else 22 if i == 1 else 24) * glow))
-                             for i in range(3))
+        pixels[0, y] = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
+    im = strip.resize((width, height), Image.Resampling.BILINEAR)
 
     d = ImageDraw.Draw(im)
     # Основная металлическая пластина — та же геометрия, что у иконок проекта.
