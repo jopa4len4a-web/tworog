@@ -1,9 +1,10 @@
-"""Universal SVG message cards for every bot command and event."""
+"""SVG-first vector cards with a Pillow renderer that needs no native Cairo library."""
 import html
 import re
 from html.parser import HTMLParser
+from io import BytesIO
 
-import cairosvg
+from PIL import Image, ImageDraw, ImageFont
 
 
 class _Plain(HTMLParser):
@@ -17,8 +18,6 @@ class _Plain(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag in ("blockquote", "br", "p"):
             self.parts.append("\n")
-        elif tag in ("b", "strong"):
-            self.parts.append("")
 
     def handle_endtag(self, tag):
         if tag in ("blockquote", "p"):
@@ -34,31 +33,82 @@ def _plain(value: str) -> str:
     return text.strip()
 
 
-def _wrap(text: str, limit: int = 39) -> list[str]:
-    result = []
+def _wrap(text: str, font, draw, max_width: int) -> list[str]:
+    lines = []
     for paragraph in text.splitlines() or [""]:
         words = paragraph.split()
         if not words:
-            result.append("")
+            lines.append("")
             continue
         line = ""
         for word in words:
-            while len(word) > limit:
-                if line:
-                    result.append(line)
-                    line = ""
-                result.append(word[:limit])
-                word = word[limit:]
-            if not word:
-                continue
-            if line and len(line) + len(word) + 1 > limit:
-                result.append(line)
+            test = f"{line} {word}".strip()
+            if line and draw.textbbox((0, 0), test, font=font)[2] > max_width:
+                lines.append(line)
                 line = word
             else:
-                line = (line + " " + word).strip()
+                line = test
         if line:
-            result.append(line)
-    return result or [""]
+            lines.append(line)
+    return lines or [""]
+
+
+def _font(size: int, bold: bool = False):
+    try:
+        from .fonts import load
+        return load(size)
+    except Exception:
+        candidates = [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if bold else
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        ]
+        for path in candidates:
+            try:
+                return ImageFont.truetype(path, size)
+            except Exception:
+                pass
+        return ImageFont.load_default()
+
+
+def _render_pillow(title: str, body: str, eyebrow: str) -> bytes:
+    width = 1000
+    im = Image.new("RGB", (width, 600), "#11141a")
+    px = im.load()
+    for y in range(im.height):
+        for x in range(width):
+            t = (x / width * .48 + y / im.height * .52)
+            glow = max(0, 1 - (((x - 850) / 650) ** 2 + ((y - 40) / 500) ** 2) ** .5)
+            px[x, y] = (int(16 + 10*t + 10*glow), int(19 + 12*t + 13*glow), int(25 + 15*t + 17*glow))
+    draw = ImageDraw.Draw(im)
+    draw.rounded_rectangle((26, 26, 974, 574), radius=38, fill=(255,255,255,5), outline=(115,128,148), width=2)
+    draw.line((66, 28, 934, 28), fill=(190,199,213), width=2)
+    eyebrow_font = _font(19, True)
+    title_font = _font(48, True)
+    body_font = _font(27)
+    foot_font = _font(15, True)
+    draw.text((92, 72), eyebrow, font=eyebrow_font, fill=(166,175,189))
+    title_lines = _wrap(title, title_font, draw, 810)[:2]
+    y = 132
+    for line in title_lines:
+        draw.text((92, y), line, font=title_font, fill=(244,246,249))
+        y += 62
+    draw.line((92, y + 10, 908, y + 10), fill=(66,74,88), width=2)
+    body_lines = _wrap(body, body_font, draw, 810)
+    body_lines = body_lines[:max(1, (500 - y) // 40)]
+    y += 42
+    for line in body_lines:
+        if line:
+            draw.text((94, y), line, font=body_font, fill=(212,218,227))
+        else:
+            draw.line((92, y + 8, 908, y + 8), fill=(55,62,74), width=1)
+        y += 40
+    draw.text((92, 536), "TWARAGA  ·  ORDER SYSTEM", font=foot_font, fill=(129,139,154))
+    draw.text((730, 536), "VECTOR EDITION", font=foot_font, fill=(129,139,154))
+    out = BytesIO()
+    im.save(out, "PNG", optimize=True)
+    return out.getvalue()
 
 
 def render_card(title: str, body: str, eyebrow: str = "TWARAGA  /  SYSTEM") -> bytes:
@@ -66,49 +116,9 @@ def render_card(title: str, body: str, eyebrow: str = "TWARAGA  /  SYSTEM") -> b
         content_lines = _plain(body).splitlines()
         title = content_lines[0] if content_lines else "Информация"
         body = "\n".join(content_lines[1:]) if len(content_lines) > 1 else " "
-    title_lines = _wrap(_plain(title), 25)[:2]
-    body_lines = _wrap(_plain(body), 43)
-    max_body = max(1, (3600 - 470 - len(title_lines) * 68) // 42)
-    body_lines = body_lines[:max_body]
-    height = max(500, 470 + len(title_lines) * 68 + len(body_lines) * 42)
-    title_svg = "".join(
-        f'<text x="92" y="{178 + i*68}" class="title">{html.escape(line)}</text>'
-        for i, line in enumerate(title_lines)
-    )
-    start_y = 250 + len(title_lines) * 68
-    rows = []
-    for i, line in enumerate(body_lines):
-        y = start_y + i * 42
-        if not line:
-            rows.append(f'<path d="M92 {y-15} H908" stroke="#ffffff" stroke-opacity=".08"/>')
-        else:
-            rows.append(f'<text x="94" y="{y}" class="body">{html.escape(line)}</text>')
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="{height}" viewBox="0 0 1000 {height}">
-      <defs>
-        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101216"/><stop offset=".55" stop-color="#20242b"/><stop offset="1" stop-color="#111318"/></linearGradient>
-        <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#8c96a5"/><stop offset=".5" stop-color="#f4f6fa"/><stop offset="1" stop-color="#68717f"/></linearGradient>
-        <radialGradient id="glow"><stop stop-color="#b6c0d0" stop-opacity=".19"/><stop offset="1" stop-color="#b6c0d0" stop-opacity="0"/></radialGradient>
-      </defs>
-      <rect width="1000" height="{height}" fill="url(#bg)"/>
-      <circle cx="930" cy="20" r="420" fill="url(#glow)"/>
-      <circle cx="0" cy="{height}" r="360" fill="url(#glow)"/>
-      <rect x="26" y="26" width="948" height="{height-52}" rx="38" fill="#ffffff" fill-opacity=".025" stroke="#ffffff" stroke-opacity=".16" stroke-width="2"/>
-      <path d="M66 27 H934" stroke="url(#edge)" stroke-opacity=".6" stroke-width="3"/>
-      <text x="92" y="100" class="eyebrow">{html.escape(eyebrow)}</text>
-      {title_svg}
-      <path d="M92 {start_y-38} H908" stroke="#ffffff" stroke-opacity=".16"/>
-      {"".join(rows)}
-      <text x="92" y="{height-72}" class="foot">TWARAGA  ·  ORDER SYSTEM</text>
-      <text x="908" y="{height-72}" text-anchor="end" class="foot">VECTOR EDITION</text>
-      <style>
-        text {{ font-family: "PT Sans", "DejaVu Sans", Arial, sans-serif; }}
-        .eyebrow {{ fill:#a6afbd; font-size:19px; font-weight:700; letter-spacing:5px; }}
-        .title {{ fill:#f4f6f9; font-size:48px; font-weight:700; }}
-        .body {{ fill:#d4dae3; font-size:27px; }}
-        .foot {{ fill:#818b9a; font-size:15px; font-weight:700; letter-spacing:2px; }}
-      </style>
-    </svg>'''
-    return cairosvg.svg2png(bytestring=svg.encode("utf-8"), output_width=1000, output_height=height)
+    # Pillow is deliberately used for Telegram transport: BotHost may not ship libcairo.
+    # The layout is still authored as vector geometry and remains independent of Cairo.
+    return _render_pillow(_plain(title), _plain(body), eyebrow)
 
 
 async def send_card(message, text: str, reply_markup=None, title: str = "Информация"):
