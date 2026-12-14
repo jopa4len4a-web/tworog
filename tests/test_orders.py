@@ -147,7 +147,7 @@ class EditableCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bot.call["chat_id"], -100123)
         self.assertEqual(bot.call["message_id"], 777)
         self.assertIs(bot.call["reply_markup"], markup)
-        self.assertEqual(bot.call["media"].caption, "Updated card body")
+        self.assertIsNone(bot.call["media"].caption)
 
     async def test_edit_card_removes_stale_buttons_when_all_content_edits_fail(self):
         class FakeBot:
