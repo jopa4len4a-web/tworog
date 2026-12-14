@@ -1,5 +1,6 @@
 """Ордера в группе: приём «хав», закрытие селлером, отмена, калькулятор."""
 import json
+import time
 from html import escape
 
 from aiogram import Bot, F, Router
@@ -49,16 +50,16 @@ async def cb_cancel(cb: CallbackQuery, db: DB):
 
 
 # ---------- список активных «хавов» для селлеров ----------
-@router.message(F.text.regexp(r"(?i)^\\s*/?(?:балансы|балики)\\s*$"), ~F.from_user.is_bot)
+@router.message(F.text.regexp(r"(?i)^\s*/?(?:балансы|балики)\s*$"), ~F.from_user.is_bot)
 async def seller_balances(m: Message, bot: Bot, db: DB):
     """Команда показывает открытые заявки селлерам; денежных балансов у проекта нет."""
     if not m.from_user or not await is_seller(bot, m.chat.id, m.from_user.id):
         return
     rows = await db.open_offers(m.chat.id)
     if not rows:
-        return await m.reply(f"{e('list')} <b>Активные хавы</b>\\n\\n<i>Сейчас открытых позиций нет.</i>")
+        return await m.reply(f"{e('list')} <b>Активные хавы</b>\n\n<i>Сейчас открытых позиций нет.</i>")
 
-    now = int(__import__("time").time())
+    now = int(time.time())
     lines = []
     for row in rows:
         buyer = (f"@{escape(row['username'])}" if row["username"]
@@ -72,12 +73,12 @@ async def seller_balances(m: Message, bot: Bot, db: DB):
                 item += f" · {escape(comment)}"
             details.append(item)
         lines.append(
-            f"<b>#{row['id']}</b> · {buyer}\\n"
-            f"{chr(10).join(details)}\\n"
+            f"<b>#{row['id']}</b> · {buyer}\n"
+            f"{chr(10).join(details)}\n"
             f"{e('clock')} {left} мин · ответьте <code>+сумма</code> на исходный хав"
         )
-    body = f"\\n\\n{e('chat')} ".join(lines)
-    await m.reply(f"{e('list')} <b>Активные хавы · {len(rows)}</b>\\n\\n{body}")
+    body = f"\n\n{e('chat')} ".join(lines)
+    await m.reply(f"{e('list')} <b>Активные хавы · {len(rows)}</b>\n\n{body}")
 
 
 # ---------- закрытие ордера: ответ «+25.1» или «+7200/88» ----------
@@ -137,14 +138,6 @@ async def on_text(m: Message, bot: Bot, db: DB):
     if not positions:
         return
     await reg(db, m.from_user)
-    for old in await db.supersede_offers(m.chat.id, m.from_user.id):      # без дублей
-        if old["bot_msg_id"]:
-            try:
-                await bot.edit_message_text(
-                    offer_text(norm_positions(json.loads(old["positions"])), cfg.offer_ttl_min, "cancelled"),
-                    chat_id=m.chat.id, message_id=old["bot_msg_id"], reply_markup=None)
-            except Exception:
-                pass
     oid = await db.create_offer(m.chat.id, m.from_user.id, m.message_id, positions, cfg.offer_ttl_min)
     await db.touch_day(m.from_user.id)
     kb = InlineKeyboardBuilder()
