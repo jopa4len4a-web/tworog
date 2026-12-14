@@ -23,7 +23,9 @@ def panel_kb():
     kb = InlineKeyboardBuilder()
     kb.button(text="📊 Статистика", callback_data="adm:stats")
     kb.button(text="🧾 Последние ордера", callback_data="adm:last")
-    kb.adjust(1)
+    kb.button(text="⌘ Команды владельца", callback_data="adm:commands")
+    kb.button(text="🛡 Модерация в группе", callback_data="adm:moderation")
+    kb.adjust(2, 2)
     return kb.as_markup()
 
 
@@ -34,12 +36,16 @@ def back_kb():
 
 
 def panel_text(counts):
-    return (f"{e('shield')} <b>Админка</b>\n"
+    return (f"{e('shield')} <b>TWOROG · Админка</b>\n"
             f"Пользователей: <b>{counts['users']}</b> · "
-            f"открытых позиций: <b>{counts['open_offers']}</b>\n\n"
+            f"активных позиций: <b>{counts['open_offers']}</b>\n\n"
+            "<b>Владелец</b>\n"
+            "<code>/admin</code> — эта панель\n"
             "<code>/cancel номер</code> — отменить ордер\n"
-            "<code>/setrank @user Власть</code> — выдать ранг (<code>clear</code> — снять)\n"
-            "<code>/genemoji</code> — сгенерировать премиум-эмодзи")
+            "<code>/setrank @user Название</code> — назначить ранг; <code>clear</code> — сбросить\n"
+            "<code>/genemoji [версия]</code> — создать векторный набор эмодзи\n\n"
+            "Проверка proof приходит сюда отдельной карточкой с кнопками. "
+            "Команды модерации и полная справка находятся в разделах ниже.")
 
 
 @router.message(Command("admin"))
@@ -89,6 +95,43 @@ async def adm_last(cb: CallbackQuery, db: DB):
     )
     if updated is None:
         await answer_text(cb.message, t, reply_markup=back_kb())
+    await cb.answer()
+
+
+@router.callback_query(F.data == "adm:commands")
+async def adm_commands(cb: CallbackQuery):
+    body = (f"{e('list')} <b>Команды владельца</b>\n\n"
+            "<code>/admin</code> — открыть эту панель\n"
+            "<code>/cancel 1030</code> — отменить ордер по ID\n"
+            "<code>/setrank @user Власть</code> — назначить ранг\n"
+            "<code>/setrank @user clear</code> — вернуть автоматический ранг\n"
+            "<code>/genemoji</code> — создать/подключить набор эмодзи\n"
+            "<code>/genemoji 2</code> — выпустить новую версию набора\n\n"
+            "Proof проверяется кнопками «Подтвердить» и «Отклонить» на карточке, "
+            "которую бот присылает после загрузки фото селлером.")
+    updated = await edit_text(cb.bot, cb.message.chat.id, cb.message.message_id,
+                              body, reply_markup=back_kb())
+    if updated is None:
+        await answer_text(cb.message, body, reply_markup=back_kb())
+    await cb.answer()
+
+
+@router.callback_query(F.data == "adm:moderation")
+async def adm_moderation(cb: CallbackQuery):
+    body = (f"{e('shield')} <b>Модерация чата</b>\n\n"
+            "Все команды запускаются в группе, нужны права администратора с правом ограничивать участников.\n\n"
+            "<code>/ban @user [2д] причина</code> — бан навсегда или на срок\n"
+            "<code>/unban @user</code> — снять бан\n"
+            "<code>/mute @user 2ч причина</code> — запретить сообщения\n"
+            "<code>/unmute @user</code> — снять мут\n"
+            "<code>/modlog</code> — последние 10 действий\n\n"
+            "Вместо @ника можно ответить на сообщение участника или указать его Telegram ID. "
+            "Срок: <code>30м</code>, <code>2ч</code>, <code>3д</code>, <code>1н</code>. "
+            "Администраторов и создателя чата бот не ограничивает.")
+    updated = await edit_text(cb.bot, cb.message.chat.id, cb.message.message_id,
+                              body, reply_markup=back_kb())
+    if updated is None:
+        await answer_text(cb.message, body, reply_markup=back_kb())
     await cb.answer()
 
 
