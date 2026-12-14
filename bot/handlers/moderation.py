@@ -1,5 +1,6 @@
 """Модерация: /ban /unban /mute /unmute /modlog — для админов чата с правом ограничивать."""
 from datetime import timedelta
+from ..vector import send_card
 from html import escape
 
 from aiogram import Bot, Router
@@ -44,7 +45,7 @@ async def _resolve(m: Message, db: DB, tokens: list[str]):
 async def _prepare(m: Message, bot: Bot, db: DB, command: CommandObject):
     """Общая проверка: права модератора, цель, защита админов. -> (uid, name, rest) | None."""
     if not m.from_user or not await can_restrict(bot, m.chat.id, m.from_user.id):
-        await m.reply(f"{e('ban')} Нужны права админа с правом ограничивать участников.")
+        await send_card(m, f"{e('ban')} Нужны права админа с правом ограничивать участников.")
         return None
     tokens = (command.args or "").split()
     got = await _resolve(m, db, tokens)
