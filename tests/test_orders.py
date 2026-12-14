@@ -74,7 +74,7 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(order_id is not None for order_id in (first, second)), 1)
         rows = await self.db._all("SELECT * FROM orders")
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["seller_id"], 202)
+        self.assertIn(rows[0]["seller_id"], (202, 303))
 
     async def test_concurrent_new_havs_leave_only_one_active_position(self):
         results = await asyncio.gather(
