@@ -37,7 +37,9 @@ def offer_text(positions, ttl_min: int, status: str = "open", order_id: int | No
     if status == "closed":
         return f"{head}{body}\n{e('check')} <b>Закрыто</b>" + (f" · #{order_id}" if order_id else "")
     if status == "cancelled":
-        return f"{head}{body}\n{e('cross')} <i>Отменено</i>"
+        return f"{head}{body}\n{e('cross')} <i>Отменено покупателем</i>"
+    if status == "replaced":
+        return f"{head}{body}\n{e('swap')} <i>Заменено новой позицией</i>"
     return f"{head}{body}\n{e('hourglass')} <i>Время вышло</i>"
 
 
