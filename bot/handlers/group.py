@@ -50,7 +50,7 @@ async def cb_cancel(cb: CallbackQuery, db: DB):
 
 
 # ---------- список активных «хавов» для селлеров ----------
-@router.message(F.text.regexp(r"(?i)^\s*/?(?:балансы|балики)\s*$"), ~F.from_user.is_bot)
+@router.message(F.text.regexp(r"(?i)^\s*/?(?:балансы|балики|активные\s+хавы)\s*$"), ~F.from_user.is_bot)
 async def seller_balances(m: Message, bot: Bot, db: DB):
     """Команда показывает открытые заявки селлерам; денежных балансов у проекта нет."""
     if not m.from_user or not await is_seller(bot, m.chat.id, m.from_user.id):
