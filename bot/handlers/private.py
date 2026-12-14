@@ -25,7 +25,7 @@ async def start(m: Message, command: CommandObject):
     if arg.startswith("proof_") and (oid := _order_id(arg[6:])):
         pending[m.from_user.id] = oid
         return await answer_card(m, f"{e('photo')} Отправь фото закрытого ордера <b>#{oid}</b> одним сообщением.")
-    await m.answer(f"{e('shield')} <b>Привет!</b> Я веду ордера в чате: принимаю позиции, "
+    await answer_card(m, f"{e('shield')} <b>Привет!</b> Я веду ордера в чате: принимаю позиции, "
                    "считаю обороты, статусы и рейтинг.\n\nДобавь меня в группу и напиши <code>/help</code>.")
 
 
@@ -37,14 +37,14 @@ async def proof(m: Message, bot: Bot, db: DB):
         oid = _order_id(cap[6:])
     oid = oid or pending.get(m.from_user.id)
     if not oid:
-        return await m.answer("Подпиши фото: <code>/proof chat_id:номер</code> — или открой ссылку из сообщения о закрытии.")
+        return await answer_card(m, "Подпиши фото: <code>/proof chat_id:номер</code> — или открой ссылку из сообщения о закрытии.")
     order = await db.get_order(oid)
     if not order or order["status"] != "ok":
-        return await m.answer(f"{e('cross')} Ордер не найден.")
+        return await answer_card(m, f"{e('cross')} Ордер не найден.")
     if order["seller_id"] != m.from_user.id:
-        return await m.answer(f"{e('cross')} Proof может отправить только селлер этого ордера.")
+        return await answer_card(m, f"{e('cross')} Proof может отправить только селлер этого ордера.")
     if order["verified"]:
-        return await m.answer(f"{e('check')} Этот ордер уже подтверждён.")
+        return await answer_card(m, f"{e('check')} Этот ордер уже подтверждён.")
     file_id = m.photo[-1].file_id
     await db.set_proof(oid, file_id)
     buyer, seller = await db.get_user(order["buyer_id"]), await db.get_user(order["seller_id"])
@@ -59,7 +59,7 @@ async def proof(m: Message, bot: Bot, db: DB):
         except Exception:
             pass
     pending.pop(m.from_user.id, None)
-    await m.answer(f"{e('check')} Proof отправлен на проверку. Спасибо!")
+    await answer_card(m, f"{e('check')} Proof отправлен на проверку. Спасибо!")
 
 
 @router.message(F.text, F.from_user.id.in_(cfg.admin_ids), F.entities)
@@ -67,4 +67,4 @@ async def emoji_ids(m: Message):
     """Админ присылает премиум-эмодзи → бот отвечает их id."""
     ids = [en.custom_emoji_id for en in m.entities if en.type == "custom_emoji"]
     if ids:
-        await m.answer("<b>ID эмодзи:</b>\n" + "\n".join(f"<code>{i}</code>" for i in ids))
+        await answer_card(m, "<b>ID эмодзи:</b>\n" + "\n".join(f"<code>{i}</code>" for i in ids))
