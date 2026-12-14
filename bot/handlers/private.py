@@ -45,8 +45,11 @@ async def proof(m: Message, bot: Bot, db: DB):
         return await answer_card(m, f"{e('cross')} Proof может отправить только селлер этого ордера.")
     if order["verified"]:
         return await answer_card(m, f"{e('check')} Этот ордер уже подтверждён.")
+    if order["proof_file_id"]:
+        return await answer_card(m, f"{e('clock')} Proof по ордеру <b>#{oid}</b> уже отправлен и ожидает проверки.")
     file_id = m.photo[-1].file_id
-    await db.set_proof(oid, file_id)
+    if not await db.set_proof(oid, file_id):
+        return await answer_card(m, f"{e('clock')} Proof уже принят к проверке или ордер закрыт. Проверь статус заявки.")
     buyer, seller = await db.get_user(order["buyer_id"]), await db.get_user(order["seller_id"])
     kb = InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text="✅ Подтвердить", callback_data=f"pf:ok:{oid}"),
