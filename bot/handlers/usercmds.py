@@ -107,7 +107,7 @@ async def cb_top(cb: CallbackQuery, db: DB):
     _, role, period = cb.data.split(":")
     rows = await db.top(cb.message.chat.id, period_since(period), role)
     try:
-        await cb.message.edit_text(top_text(rows, period, role), reply_markup=period_kb(period, role))
+        await send_card(cb.message, top_text(rows, period, role), reply_markup=period_kb(period, role))
     except Exception:
         pass
     await cb.answer()
