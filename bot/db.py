@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS offers(
   bot_msg_id INTEGER, positions TEXT, created_at INTEGER, expires_at INTEGER, status TEXT DEFAULT 'open');
 CREATE INDEX IF NOT EXISTS ix_off_msg ON offers(chat_id, msg_id);
 CREATE INDEX IF NOT EXISTS ix_off_bot ON offers(chat_id, bot_msg_id);
+CREATE INDEX IF NOT EXISTS ix_off_chat_status_expiry ON offers(chat_id, status, expires_at, id);
 CREATE TABLE IF NOT EXISTS orders(
   id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, offer_id INTEGER, buyer_id INTEGER,
   seller_id INTEGER, amount REAL, closed_at INTEGER, verified INTEGER DEFAULT 0,
@@ -20,6 +21,7 @@ CREATE TABLE IF NOT EXISTS orders(
 CREATE INDEX IF NOT EXISTS ix_ord_buyer ON orders(buyer_id);
 CREATE INDEX IF NOT EXISTS ix_ord_seller ON orders(seller_id);
 CREATE INDEX IF NOT EXISTS ix_ord_time ON orders(closed_at);
+CREATE INDEX IF NOT EXISTS ix_ord_status_time ON orders(status, closed_at);
 CREATE TABLE IF NOT EXISTS active_days(user_id INTEGER, day TEXT, PRIMARY KEY(user_id, day));
 CREATE TABLE IF NOT EXISTS mod_actions(
   id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, target_id INTEGER, admin_id INTEGER,
@@ -33,10 +35,20 @@ class DB:
         self.c: aiosqlite.Connection
 
     async def init(self):
-        self.c = await aiosqlite.connect(self.path)
+        self.c = await aiosqlite.connect(self.path, timeout=10)
         self.c.row_factory = aiosqlite.Row
+        await self.c.execute("PRAGMA busy_timeout=10000")
+        await self.c.execute("PRAGMA foreign_keys=ON")
+        # WAL даёт читателям работать, пока идёт запись; для :memory: SQLite
+        # автоматически оставляет режим MEMORY, что удобно для тестов.
+        await self.c.execute("PRAGMA journal_mode=WAL")
         await self.c.executescript(SCHEMA)
         await self.c.commit()
+
+    async def close(self):
+        """Закрывает соединение, не оставляя SQLite-файл занятым после остановки."""
+        if getattr(self, "c", None) is not None:
+            await self.c.close()
 
     async def _one(self, sql, args=()):
         cur = await self.c.execute(sql, args)
@@ -165,13 +177,33 @@ class DB:
         await self.c.commit()
         return cur.rowcount > 0
 
-    async def set_proof(self, oid: int, file_id: str):
-        await self.c.execute("UPDATE orders SET proof_file_id=? WHERE id=?", (file_id, oid))
+    async def set_proof(self, oid: int, file_id: str) -> bool:
+        """Сохраняет только первый proof до решения админа; дубли не затирают заявку."""
+        cur = await self.c.execute(
+            "UPDATE orders SET proof_file_id=? "
+            "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NULL",
+            (file_id, oid))
         await self.c.commit()
+        return cur.rowcount == 1
 
-    async def set_verified(self, oid: int, ok: bool):
-        await self.c.execute("UPDATE orders SET verified=? WHERE id=?", (1 if ok else 0, oid))
+    async def set_verified(self, oid: int, ok: bool) -> bool:
+        """Атомарно принимает или отклоняет только ожидающий proof.
+
+        После отказа proof_file_id очищается, поэтому селлер может прислать
+        исправленное фото. Старые/повторные кнопки уже не меняют итог.
+        """
+        if ok:
+            cur = await self.c.execute(
+                "UPDATE orders SET verified=1 "
+                "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NOT NULL",
+                (oid,))
+        else:
+            cur = await self.c.execute(
+                "UPDATE orders SET verified=0, proof_file_id=NULL "
+                "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NOT NULL",
+                (oid,))
         await self.c.commit()
+        return cur.rowcount == 1
 
     async def last_orders(self, limit=10):
         return await self._all(
