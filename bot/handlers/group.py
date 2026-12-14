@@ -120,21 +120,41 @@ async def cmd_balances(m: Message, bot: Bot, db: DB):
     if not offers:
         return await send_card(m, "Сейчас открытых позиций нет.")
     now = int(time.time())
-    lines = ["<b>📋 Активные хавы</b>", ""]
+    blocks = []
     for offer in offers:
         positions = norm_positions(json.loads(offer["positions"]))
         username = ("@" + offer["username"]) if offer["username"] else (offer["name"] or str(offer["buyer_id"]))
         left = max(0, offer["expires_at"] - now)
         mins, secs = divmod(left, 60)
-        lines.append(f"<b>{escape(username)}</b> · <code>#{offer['id']}</code>")
+        lines = [f"<b>{escape(username)}</b> · <code>#{offer['id']}</code>"]
         for lo, hi, comment in positions:
             amount = range_text(lo, hi)
             # Хавы указываются и отображаются в рублях.
             lines.append(f"  • <b>{amount}</b>" + (f" · {escape(comment)}" if comment else ""))
         lines.append(f"<i>Осталось {mins}:{secs:02d}</i>")
-        lines.append("")
-    lines.append("Чтобы закрыть ордер, ответь <code>+сумма</code> на любое сообщение покупателя.")
-    await send_card(m, "\n".join(lines))
+        blocks.append("\\n".join(lines))
+
+    # Не обрезаем длинный список: делим его на карточки до лимита строк рендера.
+    pages, current, line_count = [], [], 0
+    for block in blocks:
+        size = len(block.splitlines()) + 1
+        if current and line_count + size > 48:
+            pages.append(current)
+            current, line_count = [], 0
+        current.append(block)
+        line_count += size
+    if current:
+        pages.append(current)
+
+    for page_no, page in enumerate(pages, 1):
+        heading = f"<b>Активные хавы</b> · {len(offers)} поз."
+        if len(pages) > 1:
+            heading += f" · {page_no}/{len(pages)}"
+        body = heading + "\\n\\n" + "\\n\\n".join(page)
+        if page_no == len(pages):
+            body += "\\n\\nЧтобы закрыть ордер, ответь <code>+сумма</code> на любое сообщение покупателя."
+        await send_card(m, body)
+
 
 
 # ---------- калькулятор + приём «хав» ----------
