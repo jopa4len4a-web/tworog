@@ -1,7 +1,7 @@
 from html import escape
 
 from aiogram import Bot, F, Router
-from ..vector import answer_card, edit_card, send_card_to
+from ..vector import answer_text, edit_text, send_text_to
 from aiogram.filters import Command, CommandObject
 from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -30,7 +30,7 @@ def panel_kb():
 @router.message(Command("admin"))
 async def admin(m: Message, db: DB):
     c = await db.counts()
-    await answer_card(m, f"{e('shield')} <b>Админка</b>\nПользователей: <b>{c['users']}</b> · "
+    await answer_text(m, f"{e('shield')} <b>Админка</b>\nПользователей: <b>{c['users']}</b> · "
                    f"открытых позиций: <b>{c['open_offers']}</b>\n\n"
                    "<code>/cancel номер</code> — отменить ордер\n"
                    "<code>/setrank @user Власть</code> — выдать ранг (<code>clear</code> — снять)\n"
@@ -43,9 +43,9 @@ async def adm_stats(cb: CallbackQuery, db: DB):
     blocks = [(t, await db.chat_stats(None, period_since(k)))
               for k, t in [("day", "Сегодня"), ("week", "Неделя"), ("all", "Всё время")]]
     body = stats_text(blocks, (await db.counts())["open_offers"])
-    updated = await edit_card(cb.bot, cb.message.chat.id, cb.message.message_id, body)
+    updated = await edit_text(cb.bot, cb.message.chat.id, cb.message.message_id, body)
     if updated is None:
-        await answer_card(cb.message, body)
+        await answer_text(cb.message, body)
     await cb.answer()
 
 
@@ -59,9 +59,9 @@ async def adm_last(cb: CallbackQuery, db: DB):
         f"<b>{money(r['amount'])}</b>{' ✅' if r['verified'] else ''}"
         for r in rows
     ) or "<i>пусто</i>"
-    updated = await edit_card(cb.bot, cb.message.chat.id, cb.message.message_id, t)
+    updated = await edit_text(cb.bot, cb.message.chat.id, cb.message.message_id, t)
     if updated is None:
-        await answer_card(cb.message, t)
+        await answer_text(cb.message, t)
     await cb.answer()
 
 
@@ -69,32 +69,32 @@ async def adm_last(cb: CallbackQuery, db: DB):
 async def genemoji(m: Message, bot: Bot, command: CommandObject):
     """/genemoji — нарисовать графитовые премиум-эмодзи и подключить их (/genemoji 2 — новая версия набора)."""
     ver = int(command.args) if command.args and command.args.strip().isdigit() else 1
-    await answer_card(m, "🎨 Рисую графитовый набор и создаю эмодзи-пак…")
+    await answer_text(m, "🎨 Рисую графитовый набор и создаю эмодзи-пак…")
     try:
         name, n = await emojigen.generate(bot, m.from_user.id, ver)
     except Exception as ex:
-        return await answer_card(m, f"❌ Не вышло: <code>{escape(str(ex))}</code>\nУбедись, что ты нажимал /start у бота.")
-    await answer_card(m, f"✅ Готово: <b>{n}</b> эмодзи подключено.\nhttps://t.me/addemoji/{name}")
+        return await answer_text(m, f"❌ Не вышло: <code>{escape(str(ex))}</code>\nУбедись, что ты нажимал /start у бота.")
+    await answer_text(m, f"✅ Готово: <b>{n}</b> эмодзи подключено.\nhttps://t.me/addemoji/{name}")
 
 
 @router.message(Command("cancel"))
 async def cancel(m: Message, command: CommandObject, db: DB):
     if not command.args or not command.args.strip().isdigit():
-        return await answer_card(m, "Формат: <code>/cancel 1030</code>")
+        return await answer_text(m, "Формат: <code>/cancel 1030</code>")
     ok = await db.cancel_order(int(command.args))
-    await answer_card(m, f"{e('check')} Ордер отменён, статистика пересчитана." if ok else f"{e('cross')} Не найден.")
+    await answer_text(m, f"{e('check')} Ордер отменён, статистика пересчитана." if ok else f"{e('cross')} Не найден.")
 
 
 @router.message(Command("setrank"))
 async def setrank(m: Message, command: CommandObject, db: DB):
     parts = (command.args or "").split(maxsplit=1)
     if len(parts) != 2:
-        return await answer_card(m, "Формат: <code>/setrank @user Власть</code>")
+        return await answer_text(m, "Формат: <code>/setrank @user Власть</code>")
     u = await db.find_user(parts[0])
     if not u:
-        return await answer_card(m, f"{e('cross')} Пользователь не найден (он должен хоть раз писать в чате).")
+        return await answer_text(m, f"{e('cross')} Пользователь не найден (он должен хоть раз писать в чате).")
     await db.set_rank_override(u["user_id"], None if parts[1].lower() == "clear" else parts[1])
-    await answer_card(m, f"{e('check')} Готово: {name_of(u)} → <b>{escape(parts[1])}</b>")
+    await answer_text(m, f"{e('check')} Готово: {name_of(u)} → <b>{escape(parts[1])}</b>")
 
 
 @router.callback_query(F.data.startswith("pf:"))
@@ -120,11 +120,10 @@ async def proof_decision(cb: CallbackQuery, bot: Bot, db: DB):
                                   reply_markup=None)
     for uid in {order["seller_id"], order["buyer_id"]} if ok else {order["seller_id"]}:
         try:
-            await send_card_to(
+            await send_text_to(
                 bot, uid,
                 f"{e('check') if ok else e('cross')} <b>Ордер #{order['id']}</b>\n"
-                f"{'Proof подтверждён.' if ok else 'Proof отклонён. Отправь фото ещё раз.'}",
-                title="Результат проверки"
+                f"{'Proof подтверждён.' if ok else 'Proof отклонён. Отправь фото ещё раз.'}"
             )
         except Exception:
             pass
