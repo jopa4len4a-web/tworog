@@ -1,6 +1,6 @@
 """Команды пользователей — русскими словами и без «/»: я, профиль, статус, топ, стата, помощь."""
 import asyncio
-from ..vector import send_card, answer_card
+from ..vector import edit_card, send_card, answer_card
 import io
 import re
 
@@ -107,9 +107,14 @@ async def cb_top(cb: CallbackQuery, db: DB):
     _, role, period = cb.data.split(":")
     rows = await db.top(cb.message.chat.id, period_since(period), role)
     try:
-        await send_card(cb.message, top_text(rows, period, role), reply_markup=period_kb(period, role))
+        await edit_card(
+            cb.bot, cb.message.chat.id, cb.message.message_id,
+            top_text(rows, period, role), reply_markup=period_kb(period, role),
+            title="Рейтинг"
+        )
     except Exception:
-        pass
+        await cb.answer("Не удалось обновить карточку", show_alert=True)
+        return
     await cb.answer()
 
 
