@@ -74,42 +74,58 @@ def _font(size: int, bold: bool = False):
 
 def _render_pillow(title: str, body: str, eyebrow: str) -> bytes:
     width = 1000
-    im = Image.new("RGB", (width, 600), "#11141a")
-    px = im.load()
-    for y in range(im.height):
-        for x in range(width):
-            t = (x / width * .48 + y / im.height * .52)
-            glow = max(0, 1 - (((x - 850) / 650) ** 2 + ((y - 40) / 500) ** 2) ** .5)
-            px[x, y] = (int(16 + 10*t + 10*glow), int(19 + 12*t + 13*glow), int(25 + 15*t + 17*glow))
-    draw = ImageDraw.Draw(im)
-    draw.rounded_rectangle((26, 26, 974, 574), radius=38, fill=(30,35,44), outline=(115,128,148), width=2)
-    draw.line((66, 28, 934, 28), fill=(190,199,213), width=2)
+    draw_probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     eyebrow_font = _font(19, True)
-    title_font = _font(48, True)
+    title_font = _font(46, True)
     body_font = _font(27)
     foot_font = _font(15, True)
-    draw.text((92, 72), eyebrow, font=eyebrow_font, fill=(166,175,189))
-    title_lines = _wrap(title, title_font, draw, 810)[:2]
+
+    title_lines = _wrap(title, title_font, draw_probe, 810)[:2]
+    body_lines = _wrap(body, body_font, draw_probe, 810)[:70]
+    top = 132 + max(1, len(title_lines)) * 60 + 42
+    height = max(500, min(3900, top + len(body_lines) * 40 + 110))
+
+    im = Image.new("RGB", (width, height), "#11141a")
+    px = im.load()
+    for y in range(height):
+        ty = y / max(1, height)
+        for x in range(width):
+            tx = x / width
+            glow = max(0.0, 1.0 - (((x - 850) / 650) ** 2 + ((y - 40) / 700) ** 2) ** 0.5)
+            mix = tx * .42 + ty * .28
+            px[x, y] = (
+                int(16 + 10 * mix + 10 * glow),
+                int(19 + 12 * mix + 13 * glow),
+                int(25 + 15 * mix + 17 * glow),
+            )
+
+    draw = ImageDraw.Draw(im)
+    draw.rounded_rectangle((26, 26, 974, height - 26), radius=38,
+                           fill=(30, 35, 44), outline=(115, 128, 148), width=2)
+    draw.line((66, 28, 934, 28), fill=(190, 199, 213), width=2)
+    draw.text((92, 72), eyebrow, font=eyebrow_font, fill=(166, 175, 189))
+
     y = 132
     for line in title_lines:
-        draw.text((92, y), line, font=title_font, fill=(244,246,249))
-        y += 62
-    draw.line((92, y + 10, 908, y + 10), fill=(66,74,88), width=2)
-    body_lines = _wrap(body, body_font, draw, 810)
-    body_lines = body_lines[:max(1, (500 - y) // 40)]
-    y += 42
+        draw.text((92, y), line, font=title_font, fill=(244, 246, 249))
+        y += 60
+    y += 20
+    draw.line((92, y, 908, y), fill=(66, 74, 88), width=2)
+    y += 34
+
     for line in body_lines:
         if line:
-            draw.text((94, y), line, font=body_font, fill=(212,218,227))
+            draw.text((94, y), line, font=body_font, fill=(212, 218, 227))
         else:
-            draw.line((92, y + 8, 908, y + 8), fill=(55,62,74), width=1)
+            draw.line((92, y + 8, 908, y + 8), fill=(55, 62, 74), width=1)
         y += 40
-    draw.text((92, 536), "TWARAGA  ·  ORDER SYSTEM", font=foot_font, fill=(129,139,154))
-    draw.text((730, 536), "VECTOR EDITION", font=foot_font, fill=(129,139,154))
+
+    footer_y = height - 72
+    draw.text((92, footer_y), "TWARAGA  ·  ORDER SYSTEM", font=foot_font, fill=(129, 139, 154))
+    draw.text((908, footer_y), "VECTOR EDITION", font=foot_font, fill=(129, 139, 154), anchor="ra")
     out = BytesIO()
     im.save(out, "PNG", optimize=True)
     return out.getvalue()
-
 
 def render_card(title: str, body: str, eyebrow: str = "TWARAGA  /  SYSTEM") -> bytes:
     if title == "Информация":
@@ -149,11 +165,8 @@ def render_card(title: str, body: str, eyebrow: str = "TWARAGA  /  SYSTEM") -> b
       <text x="92" y="{height-60}" class="foot">TWARAGA  ·  ORDER SYSTEM</text>
       <style>text {{ font-family: "DejaVu Sans", sans-serif; }} .eyebrow {{fill:#a6afbd;font-size:19px;font-weight:700;letter-spacing:5px}} .title {{fill:#f4f6f9;font-size:44px;font-weight:700}} .body {{fill:#d4dae3;font-size:25px}} .foot {{fill:#818b9a;font-size:15px;font-weight:700;letter-spacing:2px}}</style>
     </svg>'''
-    try:
-        import resvg_py
-        return bytes(resvg_py.svg_to_bytes(svg_string=svg, width=1000, height=height))
-    except Exception:
-        return _render_pillow(title, body, eyebrow)
+    # Stable Pillow renderer: no cairo/resvg native libraries required on BotHost.
+    return _render_pillow(title, body, eyebrow)
 
 async def send_card(message, text: str, reply_markup=None, title: str = "Информация"):
     from aiogram.types import BufferedInputFile
