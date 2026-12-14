@@ -10,7 +10,7 @@ from .utils import fmt
 def _font(size: int, bold: bool = False):
     try:
         from .fonts import load
-        return load(size)
+        return load(size, bold=bold)
     except Exception:
         paths = [
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else
