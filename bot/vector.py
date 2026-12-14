@@ -65,7 +65,7 @@ def render_card(title: str, body: str, eyebrow: str = "TWARAGA  /  SYSTEM") -> b
     if title == "Информация":
         content_lines = _plain(body).splitlines()
         title = content_lines[0] if content_lines else "Информация"
-        body = "\\n".join(content_lines[1:]) if len(content_lines) > 1 else " "
+        body = "\n".join(content_lines[1:]) if len(content_lines) > 1 else " "
     title_lines = _wrap(_plain(title), 25)[:2]
     body_lines = _wrap(_plain(body), 43)
     max_body = max(1, (3600 - 470 - len(title_lines) * 68) // 42)
