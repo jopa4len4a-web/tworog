@@ -247,7 +247,8 @@ async def edit_text(bot, chat_id: int, message_id: int, text: str, reply_markup=
                 chat_id=chat_id, message_id=header_id,
                 media=InputMediaPhoto(
                     media=BufferedInputFile(png, "tworog-heading.png")
-                )
+                ),
+                reply_markup=None
             )
             new_body = await bot.send_message(
                 chat_id, body if heading else text, reply_markup=reply_markup,
