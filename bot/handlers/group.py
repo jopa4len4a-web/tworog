@@ -132,7 +132,7 @@ async def cmd_balances(m: Message, bot: Bot, db: DB):
             # Хавы указываются и отображаются в рублях.
             lines.append(f"  • <b>{amount}</b>" + (f" · {escape(comment)}" if comment else ""))
         lines.append(f"<i>Осталось {mins}:{secs:02d}</i>")
-        blocks.append("\\n".join(lines))
+        blocks.append("\n".join(lines))
 
     # Не обрезаем длинный список: делим его на карточки до лимита строк рендера.
     pages, current, line_count = [], [], 0
@@ -150,9 +150,9 @@ async def cmd_balances(m: Message, bot: Bot, db: DB):
         heading = f"<b>Активные хавы</b> · {len(offers)} поз."
         if len(pages) > 1:
             heading += f" · {page_no}/{len(pages)}"
-        body = heading + "\\n\\n" + "\\n\\n".join(page)
+        body = heading + "\n\n" + "\n\n".join(page)
         if page_no == len(pages):
-            body += "\\n\\nЧтобы закрыть ордер, ответь <code>+сумма</code> на любое сообщение покупателя."
+            body += "\n\nЧтобы закрыть ордер, ответь <code>+сумма</code> на любое сообщение покупателя."
         await send_card(m, body)
 
 
