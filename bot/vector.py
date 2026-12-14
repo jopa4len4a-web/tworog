@@ -218,6 +218,31 @@ async def edit_card(bot, chat_id: int, message_id: int, text: str, reply_markup=
                 return None
 
 
+async def send_text(message, text: str, reply_markup=None):
+    """Compact Telegram text response for lists, commands and operational notices."""
+    return await message.reply(text, reply_markup=reply_markup)
+
+
+async def answer_text(message, text: str, reply_markup=None):
+    """Send a clean text message without generating a raster card."""
+    return await message.answer(text, reply_markup=reply_markup)
+
+
+async def send_text_to(bot, chat_id: int, text: str, reply_markup=None):
+    """Send a formatted Telegram text notification to a private/group chat."""
+    return await bot.send_message(chat_id, text, reply_markup=reply_markup)
+
+
+async def edit_text(bot, chat_id: int, message_id: int, text: str, reply_markup=None):
+    """Edit an existing text message; return None when Telegram refuses the edit."""
+    try:
+        return await bot.edit_message_text(
+            chat_id=chat_id, message_id=message_id, text=text, reply_markup=reply_markup
+        )
+    except Exception:
+        return None
+
+
 async def send_card_to(bot, chat_id: int, text: str, reply_markup=None, title: str = "Информация"):
     """Отправить векторную карточку в произвольный чат (например, участнику после проверки proof)."""
     from aiogram.types import BufferedInputFile
