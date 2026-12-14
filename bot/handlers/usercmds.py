@@ -42,7 +42,12 @@ async def avatar_of(bot: Bot, uid: int) -> bytes | None:
 
 async def _target_row(m: Message, db: DB):
     """Чей профиль: ответом на сообщение, по @нику / id, либо свой."""
-    arg = re.match(P_PROFILE, m.text).group(1)
+    if (m.text or "").lstrip().startswith("/"):
+        parts = m.text.split(maxsplit=1)
+        arg = parts[1].split(maxsplit=1)[0] if len(parts) > 1 else None
+    else:
+        match = re.match(P_PROFILE, m.text or "")
+        arg = match.group(1) if match else None
     if arg:
         return await db.find_user(arg)
     u = m.reply_to_message.from_user if m.reply_to_message and m.reply_to_message.from_user else m.from_user
@@ -52,6 +57,7 @@ async def _target_row(m: Message, db: DB):
     return await db.get_user(u.id)
 
 
+@router.message(Command(commands=["profile", "me"]))
 @router.message(F.text.regexp(P_PROFILE), ~F.from_user.is_bot)
 async def cmd_profile(m: Message, bot: Bot, db: DB):
     row = await _target_row(m, db)
@@ -71,6 +77,7 @@ async def cmd_profile(m: Message, bot: Bot, db: DB):
     await m.reply_photo(BufferedInputFile(png, "profile.png"), caption=caption)
 
 
+@router.message(Command("status"))
 @router.message(F.text.regexp(P_STATUS), ~F.from_user.is_bot)
 async def cmd_status(m: Message, db: DB):
     await reg(db, m.from_user)
@@ -79,6 +86,7 @@ async def cmd_status(m: Message, db: DB):
     await send_text(m, status_text(st, rank_for(st["b_max"], st["b_sum"], row["rank_override"])))
 
 
+@router.message(Command("stats"))
 @router.message(F.text.regexp(P_STATS))
 async def cmd_stats(m: Message, db: DB):
     blocks = [(title, await db.chat_stats(m.chat.id, period_since(key))) for key, title in PERIODS[:3]]
@@ -97,6 +105,7 @@ def period_kb(active: str, role: str):
     return kb.as_markup()
 
 
+@router.message(Command("top"))
 @router.message(F.text.regexp(P_TOP))
 async def cmd_top(m: Message, db: DB):
     rows = await db.top(m.chat.id, period_since("week"), "buyer")
@@ -122,11 +131,7 @@ async def cb_top(cb: CallbackQuery, db: DB):
     await cb.answer()
 
 
-@router.message(Command("help"))
-async def cmd_help_command(m: Message):
-    await send_text(m, help_text(cfg.offer_ttl_min))
-
-
+@router.message(Command(commands=["help", "commands"]))
 @router.message(F.text.regexp(P_HELP))
 async def cmd_help(m: Message):
     await send_text(m, help_text(cfg.offer_ttl_min))
