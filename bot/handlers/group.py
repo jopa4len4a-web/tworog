@@ -1,6 +1,5 @@
 """Ордера в группе: приём «хав», закрытие селлером, отмена, калькулятор."""
 import json
-import time
 from html import escape
 
 from aiogram import Bot, F, Router
@@ -13,7 +12,7 @@ from ..config import cfg
 from ..db import DB
 from ..emoji import e
 from ..texts import offer_text, order_closed_text
-from ..utils import fmt, norm_positions, parse_calc, parse_close, parse_offer, rank_for, range_text
+from ..utils import fmt, norm_positions, parse_calc, parse_close, parse_offer, rank_for
 
 
 class AllowedChat(Filter):
@@ -49,81 +48,57 @@ async def cb_cancel(cb: CallbackQuery, db: DB):
     await cb.answer()
 
 
-# ---------- список активных «хавов» для селлеров ----------
-@router.message(F.text.regexp(r"(?i)^\s*/?(?:балансы|балики|активные\s+хавы)\s*$"), ~F.from_user.is_bot)
-async def seller_balances(m: Message, bot: Bot, db: DB):
-    """Команда показывает открытые заявки селлерам; денежных балансов у проекта нет."""
-    if not m.from_user or not await is_seller(bot, m.chat.id, m.from_user.id):
-        return
-    rows = await db.open_offers(m.chat.id)
-    if not rows:
-        return await m.reply(f"{e('list')} <b>Активные хавы</b>\n\n<i>Сейчас открытых позиций нет.</i>")
-
-    now = int(time.time())
-    lines = []
-    for row in rows:
-        buyer = (f"@{escape(row['username'])}" if row["username"]
-                 else escape(row["name"] or str(row["buyer_id"])))
-        left = max(0, (int(row["expires_at"]) - now + 59) // 60)
-        positions = norm_positions(json.loads(row["positions"]))
-        details = []
-        for lo, hi, comment in positions:
-            item = f"<b>{range_text(lo, hi)}</b>"
-            if comment:
-                item += f" · {escape(comment)}"
-            details.append(item)
-        lines.append(
-            f"<b>#{row['id']}</b> · {buyer}\n"
-            f"{chr(10).join(details)}\n"
-            f"{e('clock')} {left} мин · ответьте <code>+сумма</code> на исходный хав"
-        )
-    body = f"\n\n{e('chat')} ".join(lines)
-    await m.reply(f"{e('list')} <b>Активные хавы · {len(rows)}</b>\n\n{body}")
-
-
-# ---------- закрытие ордера: ответ «+25.1» или «+7200/88» ----------
+# ---------- закрытие ордера ответом «+сумма» на сообщение покупателя ----------
 @router.message(F.reply_to_message, F.text.regexp(r"^\s*\+\s*(?:\d|$)"))
 async def on_close(m: Message, bot: Bot, db: DB):
     ok, amount = parse_close(m.text)
     if not ok or not m.from_user or m.from_user.is_bot:
         return
-    offer = await db.offer_by_msg(m.chat.id, m.reply_to_message.message_id)
-    if not offer:
-        return
-    if offer["status"] != "open":
-        return await m.reply(f"{e('hourglass')} Эта позиция уже не активна.")
     if not await is_seller(bot, m.chat.id, m.from_user.id):
         return await m.reply(f"{e('ban')} Ордера закрывают селлеры (админы чата).")
-    if m.from_user.id == offer["buyer_id"]:
-        return await m.reply(f"{e('cross')} Свою позицию закрыть нельзя.")
     if amount is None:
         return await m.reply(f"{e('usdt')} Укажи сумму: <code>+25.1</code> (USDT) "
                              f"или <code>+7200/88</code> (₽ / курс).")
     if not 0 < amount <= 1_000_000:
         return
-    await reg(db, m.from_user)
-    seller = await db.get_user(m.from_user.id)
-    buyer = await db.get_user(offer["buyer_id"])
-    order_id = await db.close_order(offer, m.from_user.id, amount)
-    if order_id is None:
-        return
-    await db.touch_day(offer["buyer_id"])
-    await db.touch_day(m.from_user.id)
 
-    positions = norm_positions(json.loads(offer["positions"]))
-    if offer["bot_msg_id"]:
+    replied = m.reply_to_message
+    linked_offer = await db.offer_by_msg(m.chat.id, replied.message_id)
+    buyer_id = linked_offer["buyer_id"] if linked_offer else (
+        replied.from_user.id if replied.from_user and not replied.from_user.is_bot else None)
+    if not buyer_id:
+        return await m.reply(f"{e('cross')} Ответь на сообщение покупателя, чтобы указать получателя ордера.")
+    if buyer_id == m.from_user.id:
+        return await m.reply(f"{e('cross')} Нельзя закрыть ордер на самого себя.")
+
+    await reg(db, m.from_user)
+    if replied.from_user and not replied.from_user.is_bot:
+        await reg(db, replied.from_user)
+    elif not await db.get_user(buyer_id):
+        return await m.reply(f"{e('cross')} Не нашёл покупателя в базе. Пусть он сначала напишет в чате.")
+
+    seller = await db.get_user(m.from_user.id)
+    buyer = await db.get_user(buyer_id)
+    order_id = None
+    if linked_offer and linked_offer["status"] == "open":
+        order_id = await db.close_order(linked_offer, m.from_user.id, amount)
+    if order_id is None:
+        order_id = await db.create_manual_order(m.chat.id, buyer_id, m.from_user.id, amount)
+
+    await db.touch_day(buyer_id)
+    await db.touch_day(m.from_user.id)
+    if linked_offer and linked_offer["status"] == "open" and linked_offer["bot_msg_id"]:
         try:
+            positions = norm_positions(json.loads(linked_offer["positions"]))
             await bot.edit_message_text(offer_text(positions, cfg.offer_ttl_min, "closed", order_id),
-                                        chat_id=m.chat.id, message_id=offer["bot_msg_id"])
+                                        chat_id=m.chat.id, message_id=linked_offer["bot_msg_id"])
         except Exception:
             pass
-    st = await db.user_stats(offer["buyer_id"])
+
+    st = await db.user_stats(buyer_id)
     rank = rank_for(st["b_max"], st["b_sum"], buyer["rank_override"])
-    me = await bot.get_me()
-    kb = InlineKeyboardBuilder()
-    kb.button(text="📸 Отправить proof", url=f"https://t.me/{me.username}?start=proof_{order_id}")
     await m.reply(order_closed_text(buyer=buyer, seller=seller, amount=amount, st=st, rank=rank,
-                                    ref=f"{m.chat.id}:{order_id}"), reply_markup=kb.as_markup())
+                                    ref=f"{m.chat.id}:{order_id}"))
 
 
 # ---------- калькулятор + приём «хав» ----------
