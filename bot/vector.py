@@ -202,7 +202,7 @@ async def send_card_to(bot, chat_id: int, text: str, reply_markup=None, title: s
 async def send_card(message, text: str, reply_markup=None, title: str = "Информация"):
     from aiogram.types import BufferedInputFile
     try:
-        png = render_card(title, text)
+        png = await asyncio.to_thread(render_card, title, text)
         return await message.reply_photo(BufferedInputFile(png, "tw_card.png"), reply_markup=reply_markup)
     except Exception:
         return await message.reply(text, reply_markup=reply_markup)
@@ -211,7 +211,7 @@ async def send_card(message, text: str, reply_markup=None, title: str = "Инф�
 async def answer_card(message, text: str, reply_markup=None, title: str = "Информация"):
     from aiogram.types import BufferedInputFile
     try:
-        png = render_card(title, text)
+        png = await asyncio.to_thread(render_card, title, text)
         return await message.answer_photo(BufferedInputFile(png, "tw_card.png"), reply_markup=reply_markup)
     except Exception:
         return await message.answer(text, reply_markup=reply_markup)
