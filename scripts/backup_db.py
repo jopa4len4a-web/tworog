@@ -34,11 +34,9 @@ def create_backup(source: Path, keep: int = 14) -> Path:
         if temporary.exists():
             temporary.unlink()
 
-    copies = sorted(
-        backup_dir.glob("bot-*.db"),
-        key=lambda path: path.stat().st_mtime,
-        reverse=True,
-    )
+    # UTC timestamp (including microseconds) is embedded in the filename;
+    # use it for stable ordering even on filesystems with coarse mtime precision.
+    copies = sorted(backup_dir.glob("bot-*.db"), key=lambda path: path.name, reverse=True)
     for old in copies[keep:]:
         old.unlink()
 
