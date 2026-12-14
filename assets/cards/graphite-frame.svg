@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="{{HEIGHT}}" viewBox="0 0 1000 {{HEIGHT}}">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#111318"/>
+      <stop offset=".48" stop-color="#343943"/>
+      <stop offset="1" stop-color="#15181d"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d6dbe2"/>
+      <stop offset=".48" stop-color="#737d8b"/>
+      <stop offset="1" stop-color="#3b414b"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#303640"/>
+      <stop offset=".42" stop-color="#252a32"/>
+      <stop offset="1" stop-color="#1c2026"/>
+    </linearGradient>
+    <linearGradient id="icon" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#505967"/>
+      <stop offset="1" stop-color="#1b1e23"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+    <style>
+      text { font-family: "DejaVu Sans", "Arial", sans-serif; }
+      .eyebrow { fill: #aab3bf; font-size: 17px; font-weight: 700; letter-spacing: 3px; }
+      .title { fill: #f0f2f5; font-size: 37px; font-weight: 700; }
+      .body { fill: #d8dde4; font-size: 23px; font-weight: 400; }
+      .footer { fill: #8e98a6; font-size: 14px; font-weight: 700; letter-spacing: 3px; }
+      .icon-plate { fill: url(#icon); stroke: url(#metal); stroke-width: 2.5; }
+    </style>
+  </defs>
+  <rect width="1000" height="{{HEIGHT}}" fill="url(#background)"/>
+  <rect x="32" y="38" width="936" height="{{PLATE_HEIGHT}}" rx="42" fill="#000" opacity=".35" filter="url(#shadow)"/>
+  <rect x="25" y="25" width="950" height="{{PLATE_HEIGHT}}" rx="38" fill="url(#plate)" stroke="url(#metal)" stroke-width="2.5"/>
+  <rect x="33" y="33" width="934" height="{{PLATE_HEIGHT}}" rx="31" fill="none" stroke="#0c0e12" stroke-width="2"/>
+  <path d="M66 27 H934" stroke="#e6eaf0" stroke-opacity=".62" stroke-width="2"/>
+  <path d="M54 48 C210 26 790 26 946 48" fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="2"/>
+  {{HEADER}}
+  <path d="M66 {{DIVIDER_Y}} H934" stroke="#818b99" stroke-opacity=".44" stroke-width="1.5"/>
+  <path d="M66 {{DIVIDER_Y}} H934" transform="translate(0 3)" stroke="#0d1014" stroke-opacity=".8" stroke-width="1"/>
+  {{CONTENT}}
+  <path d="M66 {{FOOTER_Y}} H934" stroke="#788391" stroke-opacity=".42" stroke-width="1.5"/>
+  <text x="78" y="{{FOOTER_TEXT_Y}}" class="footer">TWOROG  /  ORDER SYSTEM</text>
+  <text x="922" y="{{FOOTER_TEXT_Y}}" class="footer" text-anchor="end">VECTOR INTERFACE</text>
+</svg>
