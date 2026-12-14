@@ -8,3 +8,6 @@ __pycache__
 *.db-wal
 data/
 assets/fonts/
+backups/
+*.db-shm
+*.db-wal
