@@ -6,7 +6,10 @@ from pathlib import Path
 from PIL import Image
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
+from bot.access import _cache, _locks, admins_of, invalidate_admin_cache, is_seller
 from bot.card import make_card
 from bot.db import DB
 from bot.vector import render_card
@@ -14,6 +17,69 @@ from bot import svgicons
 from bot.utils import parse_close, parse_offer
 from scripts.backup_db import create_backup
 from scripts.backup_loop import backup_once
+
+
+class AdminCacheTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        invalidate_admin_cache()
+        _cache.clear()
+        _locks.clear()
+
+    async def asyncTearDown(self):
+        invalidate_admin_cache()
+        _cache.clear()
+        _locks.clear()
+
+    async def test_removed_admin_loses_seller_access_after_short_ttl(self):
+        member = SimpleNamespace(
+            user=SimpleNamespace(id=202, is_bot=False),
+            status="administrator",
+            can_restrict_members=True,
+        )
+
+        class FakeBot:
+            admins = [member]
+            calls = 0
+
+            async def get_chat_administrators(self, chat_id):
+                self.calls += 1
+                return self.admins
+
+        bot = FakeBot()
+        clock = [100.0]
+        with patch("bot.access.time.time", side_effect=lambda: clock[0]):
+            self.assertTrue(await is_seller(bot, -100123, 202))
+            self.assertEqual(bot.calls, 1)
+
+            # Removal is immediately reflected after cache expiry, not a full minute later.
+            bot.admins = []
+            clock[0] = 100.0 + 16.0
+            self.assertFalse(await is_seller(bot, -100123, 202))
+            self.assertEqual(bot.calls, 2)
+
+    async def test_parallel_cache_misses_share_one_telegram_lookup(self):
+        member = SimpleNamespace(
+            user=SimpleNamespace(id=202, is_bot=False),
+            status="administrator",
+            can_restrict_members=True,
+        )
+
+        class FakeBot:
+            calls = 0
+
+            async def get_chat_administrators(self, chat_id):
+                self.calls += 1
+                await asyncio.sleep(0)
+                return [member]
+
+        bot = FakeBot()
+        with patch("bot.access.time.time", return_value=100.0):
+            results = await asyncio.gather(
+                *(admins_of(bot, -100123) for _ in range(12))
+            )
+
+        self.assertEqual(bot.calls, 1)
+        self.assertTrue(all(202 in result for result in results))
 
 
 class ScheduledBackupTests(unittest.TestCase):
