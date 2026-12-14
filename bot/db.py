@@ -53,7 +53,7 @@ class DB:
         # Один ответ селлера — один ручной ордер на конкретное сообщение.
         await self.c.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_manual_reply "
-            "ON orders(chat_id, reply_msg_id) WHERE reply_msg_id IS NOT NULL")
+            "ON orders(chat_id, reply_msg_id) WHERE reply_msg_id IS NOT NULL AND status='ok'")
         await self.c.commit()
 
     async def close(self):
