@@ -1,4 +1,5 @@
 """SVG-first vector cards with a Pillow renderer that needs no native Cairo library."""
+import asyncio
 import html
 import re
 from html.parser import HTMLParser
@@ -192,7 +193,7 @@ async def send_card_to(bot, chat_id: int, text: str, reply_markup=None, title: s
     """Отправить векторную карточку в произвольный чат (например, участнику после проверки proof)."""
     from aiogram.types import BufferedInputFile
     try:
-        png = render_card(title, text)
+        png = await asyncio.to_thread(render_card, title, text)
         return await bot.send_photo(chat_id, BufferedInputFile(png, "tw_card.png"), reply_markup=reply_markup)
     except Exception:
         return await bot.send_message(chat_id, text, reply_markup=reply_markup)
