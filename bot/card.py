@@ -1,141 +1,134 @@
-"""Profile card authored as SVG; rasterized only for Telegram photo transport."""
-import base64
+"""Профильная карточка Twaraga в фирменном графитовом стиле."""
 import io
-from html import escape
 import math
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from .config import CURRENCY, FRAME_DAYS
 from .utils import fmt
 
-W, H = 1200, 660
 
-
-def _avatar_data(raw: bytes | None) -> str | None:
-    if not raw:
-        return None
+def _font(size: int, bold: bool = False):
     try:
-        im = Image.open(io.BytesIO(raw)).convert("RGB")
-        out = io.BytesIO()
-        im.save(out, format="PNG", optimize=True)
-        return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode("ascii")
+        from .fonts import load
+        return load(size)
     except Exception:
-        return None
+        paths = [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if bold else
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        ]
+        for path in paths:
+            try:
+                return ImageFont.truetype(path, size)
+            except Exception:
+                pass
+        return ImageFont.load_default()
 
 
-def _fit_name(name: str, max_chars: int = 24) -> str:
-    name = name.strip() or "Участник"
-    return name if len(name) <= max_chars else name[:max_chars - 1] + "…"
+def _fit(text: str, font, draw, width: int) -> str:
+    text = text or "Участник"
+    while text and draw.textbbox((0, 0), text, font=font)[2] > width:
+        text = text[:-2] + "…" if len(text) > 2 else text[:-1]
+    return text
 
 
 def make_card(*, user_id: int, name: str, username: str | None, rank: str, orders: int, turnover: float,
               best: float, days: int, avatar: bytes | None, next_name: str | None = None,
               progress: float = 0.0) -> bytes:
+    W, H = 1200, 660
+    im = Image.new("RGB", (W, H), "#25282e")
+    px = im.load()
+    top, bottom = (75, 80, 88), (27, 29, 33)
+    phase = (user_id % 628) / 100
+    for y in range(H):
+        t = y / (H - 1)
+        base = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
+        for x in range(W):
+            glow = max(0, 1 - math.sqrt(((x - 210) / 620) ** 2 + ((y - 40) / 500) ** 2))
+            wave = 2 * math.sin(x / 95 + phase) * (1 - t)
+            px[x, y] = tuple(max(0, min(255, int(base[i] + glow * (17 + i * 2) + wave)))
+                             for i in range(3))
+
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((25, 25, 1175, 635), radius=38,
+                        fill=(36, 39, 45), outline=(122, 128, 138), width=3)
+    d.rounded_rectangle((33, 33, 1167, 627), radius=32,
+                        outline=(15, 17, 20), width=2)
+    d.line((70, 28, 1130, 28), fill=(154, 160, 170), width=2)
+
+    # Avatar in the same raised graphite plate as the project's custom icons.
+    d.ellipse((82, 164, 422, 504), fill=(24, 26, 30), outline=(122, 128, 138), width=7)
+    d.ellipse((94, 176, 410, 492), outline=(72, 78, 88), width=3)
+    if avatar:
+        try:
+            source = Image.open(io.BytesIO(avatar)).convert("RGB")
+            side = min(source.size)
+            left = (source.width - side) // 2
+            upper = (source.height - side) // 2
+            source = source.crop((left, upper, left + side, upper + side)).resize((296, 296), Image.Resampling.LANCZOS)
+            mask = Image.new("L", (296, 296), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, 295, 295), fill=255)
+            im.paste(source, (104, 186), mask)
+            d = ImageDraw.Draw(im)
+        except Exception:
+            avatar = None
+    if not avatar:
+        initial_font = _font(142, True)
+        initial = (name or "?")[:1].upper()
+        d.text((252, 326), initial, font=initial_font, fill=(228, 232, 237), anchor="mm")
+
     framed = days >= FRAME_DAYS
-    avatar_uri = _avatar_data(avatar)
-    initials = escape((name.strip() or "?")[0].upper())
-    safe_name = escape(_fit_name(name))
-    safe_user = escape("@" + username) if username else ""
-    safe_rank = escape(rank)
-    safe_next = escape(next_name or "Максимальный статус")
-    progress = max(0.0, min(1.0, float(progress))) if next_name else 1.0
-    pct = round(progress * 100)
-    wave_paths = []
-    phase = (user_id % 628) / 100.0
-    for i in range(17):
-        points = []
-        t = i / 16
-        for x in range(430, 1201, 16):
-            y = 330 + (t - .5) * 250 * (.55 + .45 * math.sin(x / 340 + phase))
-            y += 35 * math.sin(x / 190 + phase + t * 2.2)
-            y += 15 * math.sin(x / 85 - phase + t * 4)
-            points.append(f"{x},{y:.1f}")
-        wave_paths.append(
-            f'<polyline points="{" ".join(points)}" fill="none" stroke="#cbd1dc" '
-            f'stroke-opacity="{0.10 + 0.24 * (1 - abs(t-.5)*2):.3f}" stroke-width="1.5"/>'
-        )
-    avatar = (f'<image href="{avatar_uri}" x="88" y="185" width="290" height="290" '
-              f'preserveAspectRatio="xMidYMid slice" clip-path="url(#avatarClip)"/>'
-              if avatar_uri else
-              f'<text x="233" y="365" text-anchor="middle" font-size="150" font-weight="700" '
-              f'fill="#dce1e9">{initials}</text>')
-    ring = ('<circle cx="233" cy="330" r="157" fill="none" stroke="url(#silver)" stroke-width="12"/>'
-            '<circle cx="233" cy="330" r="166" fill="none" stroke="#ffffff" stroke-opacity=".13" stroke-width="2"/>'
-            if framed else
-            '<circle cx="233" cy="330" r="151" fill="none" stroke="#626a78" stroke-width="3"/>')
-    badge = ('<g transform="translate(348 445)"><circle r="29" fill="#e5e9ef" stroke="#202329" stroke-width="5"/>'
-             '<path d="M-13 1 L-3 11 L15 -12" fill="none" stroke="#252930" stroke-width="7" '
-             'stroke-linecap="round" stroke-linejoin="round"/></g>' if framed else "")
-    stats = [
+    if framed:
+        d.ellipse((75, 157, 429, 511), outline=(228, 232, 237), width=8)
+        d.ellipse((67, 149, 437, 519), outline=(126, 133, 144), width=2)
+        d.ellipse((365, 444, 429, 508), fill=(228, 232, 237), outline=(28, 30, 34), width=5)
+        d.line((382, 475, 394, 487, 414, 463), fill=(35, 38, 43), width=7)
+
+    tiny = _font(18, True)
+    name_font = _font(58, True)
+    user_font = _font(27)
+    rank_font = _font(23, True)
+    value_font = _font(36, True)
+    label_font = _font(15, True)
+    foot_font = _font(18)
+
+    d.text((485, 76), "TWARAGA  /  PROFILE", font=tiny, fill=(173, 180, 190))
+    safe_name = _fit(name or "Участник", name_font, d, 640)
+    d.text((482, 137), safe_name, font=name_font, fill=(240, 242, 245))
+    if username:
+        d.text((487, 205), "@" + username, font=user_font, fill=(170, 178, 190))
+
+    rank_text = _fit(rank, rank_font, d, 500)
+    d.rounded_rectangle((485, 250, 485 + max(190, d.textbbox((0, 0), rank_text, font=rank_font)[2] + 46), 302),
+                        radius=20, fill=(73, 78, 87), outline=(158, 165, 175), width=2)
+    d.text((508, 263), rank_text, font=rank_font, fill=(238, 241, 245))
+
+    d.line((485, 340, 1120, 340), fill=(91, 98, 108), width=2)
+    metrics = [
         ("ОРДЕРОВ", str(orders)),
         (f"ОБОРОТ · {CURRENCY}", fmt(turnover)),
         ("ЛУЧШИЙ ОРДЕР", fmt(best)),
     ]
-    stat_svg = []
-    for i, (label, value) in enumerate(stats):
-        x = 500 + i * 218
+    starts = [490, 710, 930]
+    for i, (label, value) in enumerate(metrics):
+        x = starts[i]
+        d.text((x, 384), value, font=value_font, fill=(239, 242, 246))
+        d.text((x, 433), label, font=label_font, fill=(157, 165, 176))
         if i:
-            stat_svg.append(f'<path d="M{x-24} 390 V474" stroke="#ffffff" stroke-opacity=".14"/>')
-        stat_svg.append(
-            f'<text x="{x}" y="432" class="value">{escape(value)}</text>'
-            f'<text x="{x}" y="469" class="label">{escape(label)}</text>'
-        )
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-      width="{W}" height="{H}" viewBox="0 0 {W} {H}">
-      <defs>
-        <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101216"/><stop offset=".55" stop-color="#20242b"/><stop offset="1" stop-color="#111318"/></linearGradient>
-        <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#777f8d"/><stop offset=".48" stop-color="#ffffff"/><stop offset="1" stop-color="#8d96a5"/></linearGradient>
-        <linearGradient id="panel" x2="0" y2="1"><stop stop-color="#ffffff" stop-opacity=".075"/><stop offset="1" stop-color="#ffffff" stop-opacity=".018"/></linearGradient>
-        <linearGradient id="bar" x2="1"><stop stop-color="#7c8594"/><stop offset="1" stop-color="#f4f6fa"/></linearGradient>
-        <radialGradient id="glow"><stop stop-color="#aeb8c8" stop-opacity=".22"/><stop offset="1" stop-color="#aeb8c8" stop-opacity="0"/></radialGradient>
-        <clipPath id="avatarClip"><circle cx="233" cy="330" r="145"/></clipPath>
-      </defs>
-      <rect width="1200" height="660" fill="url(#bg)"/>
-      <circle cx="240" cy="330" r="360" fill="url(#glow)"/>
-      <circle cx="1110" cy="0" r="360" fill="url(#glow)" opacity=".65"/>
-      {"".join(wave_paths)}
-      <rect x="34" y="34" width="1132" height="592" rx="42" fill="url(#panel)" stroke="#ffffff" stroke-opacity=".19" stroke-width="2"/>
-      <path d="M75 35 H1125" stroke="#ffffff" stroke-opacity=".10"/>
-      {ring}
-      <circle cx="233" cy="330" r="145" fill="#292e37"/>
-      {avatar}
-      {badge}
-      <text x="470" y="105" class="eyebrow">TWARAGA  /  PROFILE</text>
-      <text x="468" y="196" class="name">{safe_name}</text>
-      <text x="470" y="239" class="username">{safe_user}</text>
-      <rect x="468" y="270" width="auto" height="0" fill="none"/>
-      <rect x="468" y="270" width="{max(180, min(520, len(rank)*17+54))}" height="54" rx="27" fill="url(#silver)"/>
-      <text x="494" y="306" class="rank">{safe_rank}</text>
-      <path d="M468 354 H1120" stroke="#ffffff" stroke-opacity=".14"/>
-      {"".join(stat_svg)}
-      <text x="470" y="526" class="next">{("До " if next_name else "") + safe_next}</text>
-      <text x="1118" y="526" class="percent" text-anchor="end">{pct}%</text>
-      <rect x="470" y="548" width="648" height="12" rx="6" fill="#ffffff" fill-opacity=".13"/>
-      <rect x="470" y="548" width="{648*progress:.1f}" height="12" rx="6" fill="url(#bar)"/>
-      <text x="470" y="594" class="foot">{"Рамка активности открыта" if framed else f"До рамки активности: {min(days, FRAME_DAYS)}/{FRAME_DAYS} дней"}</text>
-      <style>
-        text {{ font-family: "PT Sans", "DejaVu Sans", Arial, sans-serif; }}
-        .eyebrow {{ fill:#a4adbb; font-size:20px; font-weight:700; letter-spacing:6px; }}
-        .name {{ fill:#f5f6f8; font-size:66px; font-weight:700; }}
-        .username {{ fill:#aab2bf; font-size:29px; }}
-        .rank {{ fill:#202329; font-size:25px; font-weight:700; }}
-        .value {{ fill:#f5f6f8; font-size:43px; font-weight:700; }}
-        .label {{ fill:#9ea7b5; font-size:15px; font-weight:700; letter-spacing:2px; }}
-        .next {{ fill:#c2c9d3; font-size:22px; }}
-        .percent {{ fill:#f5f6f8; font-size:22px; font-weight:700; }}
-        .foot {{ fill:#9ea7b5; font-size:18px; }}
-      </style>
-    </svg>'''
-    # Profile SVG remains the design source; generic Pillow card is the portable Telegram renderer.
-    from .vector import render_card
-    body = (
-        f"Пользователь: {name}\n"
-        f"Статус: {rank}\n"
-        f"Ордеров: {orders}\n"
-        f"Оборот: {fmt(turnover)}\n"
-        f"Лучший ордер: {fmt(best)}\n"
-        f"Активность: {days} дней\n"
-        f"Прогресс: {pct}%"
-    )
-    return render_card("ПРОФИЛЬ", body)
+            d.line((x - 22, 375, x - 22, 460), fill=(75, 82, 92), width=2)
+
+    nxt = next_name or "Максимальный статус"
+    progress = max(0.0, min(1.0, float(progress))) if next_name else 1.0
+    d.text((485, 510), ("До " if next_name else "") + nxt, font=foot_font, fill=(204, 210, 218))
+    d.text((1120, 510), f"{round(progress * 100)}%", font=foot_font,
+           fill=(239, 242, 246), anchor="ra")
+    d.rounded_rectangle((485, 548, 1120, 562), radius=7, fill=(18, 20, 24), outline=(94, 101, 111), width=1)
+    d.rounded_rectangle((485, 548, 485 + int(635 * progress), 562), radius=7, fill=(194, 200, 209))
+    foot = "Рамка активности открыта" if framed else f"До рамки активности: {min(days, FRAME_DAYS)}/{FRAME_DAYS} дней"
+    d.text((485, 590), foot, font=foot_font, fill=(157, 165, 176))
+
+    out = io.BytesIO()
+    im.save(out, "PNG", optimize=True)
+    return out.getvalue()
