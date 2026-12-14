@@ -1,6 +1,7 @@
 """Consistent SQLite backup with verification and retention."""
 
 import argparse
+from contextlib import closing
 import os
 import sqlite3
 from datetime import datetime, timezone
@@ -22,8 +23,10 @@ def create_backup(source: Path, keep: int = 14) -> Path:
 
     try:
         # SQLite's backup API reads a consistent snapshot, including committed WAL data.
-        with sqlite3.connect(f"file:{source.as_posix()}?mode=ro", uri=True, timeout=20) as src:
-            with sqlite3.connect(temporary, timeout=20) as dst:
+        with closing(sqlite3.connect(
+            f"file:{source.as_posix()}?mode=ro", uri=True, timeout=20
+        )) as src:
+            with closing(sqlite3.connect(temporary, timeout=20)) as dst:
                 src.backup(dst)
                 result = dst.execute("PRAGMA quick_check").fetchone()
                 if not result or result[0] != "ok":
