@@ -14,7 +14,7 @@ from ..config import cfg
 from ..db import DB
 from ..emoji import e
 from ..texts import offer_text, order_closed_text
-from ..utils import fmt, norm_positions, parse_calc, parse_close, parse_offer, rank_for, range_text
+from ..utils import fmt, norm_positions, paginate_text_blocks, parse_calc, parse_close, parse_offer, rank_for, range_text
 
 
 class AllowedChat(Filter):
@@ -137,6 +137,7 @@ async def cmd_balances(m: Message, bot: Bot, db: DB):
     for offer in offers:
         positions = norm_positions(json.loads(offer["positions"]))
         username = ("@" + offer["username"]) if offer["username"] else (offer["name"] or str(offer["buyer_id"]))
+        username = str(username)[:64]
         left = max(0, offer["expires_at"] - now)
         mins, secs = divmod(left, 60)
         lines = [f"<b>{escape(username)}</b> · <code>#{offer['id']}</code>"]
@@ -147,17 +148,8 @@ async def cmd_balances(m: Message, bot: Bot, db: DB):
         lines.append(f"<i>Осталось {mins}:{secs:02d}</i>")
         blocks.append("\n".join(lines))
 
-    # Не обрезаем длинный список: делим его на карточки до лимита строк рендера.
-    pages, current, line_count = [], [], 0
-    for block in blocks:
-        size = len(block.splitlines()) + 1
-        if current and line_count + size > 48:
-            pages.append(current)
-            current, line_count = [], 0
-        current.append(block)
-        line_count += size
-    if current:
-        pages.append(current)
+    # Делим список по лимиту строк и реальной длине Telegram-сообщения.
+    pages = paginate_text_blocks(blocks, max_units=3500, max_lines=48)
 
     for page_no, page in enumerate(pages, 1):
         heading = f"<b>Активные хавы</b> · {len(offers)} поз."
