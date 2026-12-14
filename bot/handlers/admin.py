@@ -40,7 +40,7 @@ async def admin(m: Message, db: DB):
 async def adm_stats(cb: CallbackQuery, db: DB):
     blocks = [(t, await db.chat_stats(None, period_since(k)))
               for k, t in [("day", "Сегодня"), ("week", "Неделя"), ("all", "Всё время")]]
-    await cb.message.answer(stats_text(blocks, (await db.counts())["open_offers"]))
+    await answer_card(cb.message, stats_text(blocks, (await db.counts())["open_offers"]))
     await cb.answer()
 
 
