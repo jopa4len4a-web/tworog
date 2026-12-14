@@ -109,8 +109,7 @@ async def cb_top(cb: CallbackQuery, db: DB):
     try:
         await edit_card(
             cb.bot, cb.message.chat.id, cb.message.message_id,
-            top_text(rows, period, role), reply_markup=period_kb(period, role),
-            title="Рейтинг"
+            top_text(rows, period, role), reply_markup=period_kb(period, role)
         )
     except Exception:
         await cb.answer("Не удалось обновить карточку", show_alert=True)
