@@ -46,7 +46,7 @@ async def cb_cancel(cb: CallbackQuery, db: DB):
         return await cb.answer("Это не твоя позиция", show_alert=True)
     if await db.set_offer_status(offer["id"], "cancelled"):
         pos = norm_positions(json.loads(offer["positions"]))
-        await cb.message.edit_text(offer_text(pos, cfg.offer_ttl_min, "cancelled"))
+        await send_card(cb.message, offer_text(pos, cfg.offer_ttl_min, "cancelled"))
     await cb.answer()
 
 
