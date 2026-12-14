@@ -62,11 +62,15 @@ def _wrap(text: str, limit: int = 39) -> list[str]:
 
 
 def render_card(title: str, body: str, eyebrow: str = "TWARAGA  /  SYSTEM") -> bytes:
+    if title == "Информация":
+        content_lines = _plain(body).splitlines()
+        title = content_lines[0] if content_lines else "Информация"
+        body = "\\n".join(content_lines[1:]) if len(content_lines) > 1 else " "
     title_lines = _wrap(_plain(title), 25)[:2]
     body_lines = _wrap(_plain(body), 43)
-    height = max(500, 250 + len(title_lines) * 68 + len(body_lines) * 42)
-    height = min(height, 3600)
-    body_lines = body_lines[:max(1, (height - 270) // 42)]
+    max_body = max(1, (3600 - 470 - len(title_lines) * 68) // 42)
+    body_lines = body_lines[:max_body]
+    height = max(500, 470 + len(title_lines) * 68 + len(body_lines) * 42)
     title_svg = "".join(
         f'<text x="92" y="{178 + i*68}" class="title">{html.escape(line)}</text>'
         for i, line in enumerate(title_lines)
