@@ -182,8 +182,10 @@ async def on_text(m: Message, bot: Bot, db: DB):
     if not positions:
         return
     await reg(db, m.from_user)
-    # Новая позиция того же покупателя заменяет предыдущие активные «хавы».
-    superseded = await db.supersede_offers(m.chat.id, m.from_user.id)
+    # Замена старых позиций и создание новой выполняются одной транзакцией.
+    oid, superseded = await db.create_offer_replacing(
+        m.chat.id, m.from_user.id, m.message_id, positions, cfg.offer_ttl_min
+    )
     for previous in superseded:
         if not previous["bot_msg_id"]:
             continue
@@ -195,9 +197,14 @@ async def on_text(m: Message, bot: Bot, db: DB):
             )
         except Exception:
             pass
-    oid = await db.create_offer(m.chat.id, m.from_user.id, m.message_id, positions, cfg.offer_ttl_min)
     await db.touch_day(m.from_user.id)
     kb = InlineKeyboardBuilder()
     kb.button(text="🚫 Отменить", callback_data=f"oc:{oid}")
     sent = await send_card(m, offer_text(positions, cfg.offer_ttl_min), reply_markup=kb.as_markup())
-    await db.set_offer_bot_msg(oid, sent.message_id)
+    saved = await db.set_offer_bot_msg(oid, sent.message_id)
+    if not saved:
+        # Другой новый «хав» успел заменить эту позицию, пока Telegram отправлял карточку.
+        await edit_card(
+            bot, m.chat.id, sent.message_id,
+            offer_text(positions, cfg.offer_ttl_min, "replaced"), reply_markup=None
+        )
