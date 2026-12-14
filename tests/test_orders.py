@@ -122,6 +122,24 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(all_offers), 2)
         self.assertEqual(sum(row["status"] == "cancelled" for row in all_offers), 1)
 
+    async def test_new_hav_does_not_mark_expired_offer_as_replaced(self):
+        expired_id = await self.db.create_offer(
+            chat_id=-100123, buyer_id=101, msg_id=630,
+            positions=[(None, 4500, "")], ttl_min=30
+        )
+        await self.db.c.execute(
+            "UPDATE offers SET expires_at=0 WHERE id=?", (expired_id,)
+        )
+        await self.db.c.commit()
+
+        new_id, replaced = await self.db.create_offer_replacing(
+            -100123, 101, 631, [(None, 3500, "")], 30
+        )
+
+        self.assertEqual(replaced, [])
+        self.assertEqual((await self.db.offer_by_id(expired_id))["status"], "expired")
+        self.assertEqual((await self.db.offer_by_id(new_id))["status"], "open")
+
     async def test_new_hav_supersedes_only_same_buyers_active_havs(self):
         old_id = await self.db.create_offer(
             chat_id=-100123, buyer_id=101, msg_id=610,
