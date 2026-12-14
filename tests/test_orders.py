@@ -1,6 +1,7 @@
 import asyncio
 import sqlite3
 from io import BytesIO
+from pathlib import Path
 
 from PIL import Image
 import tempfile
@@ -10,7 +11,35 @@ from bot.card import make_card
 from bot.db import DB
 from bot.vector import render_card
 from bot.utils import parse_close, parse_offer
+from scripts.backup_db import create_backup
 
+
+class BackupTests(unittest.TestCase):
+    def test_backup_is_verified_and_retention_is_applied(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "bot.db"
+            conn = sqlite3.connect(source)
+            conn.execute("CREATE TABLE sample(value TEXT NOT NULL)")
+            conn.execute("INSERT INTO sample(value) VALUES('first')")
+            conn.commit()
+            conn.close()
+
+            first = create_backup(source, keep=2)
+            self.assertTrue(first.is_file())
+
+            conn = sqlite3.connect(source)
+            conn.execute("INSERT INTO sample(value) VALUES('second')")
+            conn.commit()
+            conn.close()
+
+            second = create_backup(source, keep=1)
+            self.assertTrue(second.is_file())
+            self.assertFalse(first.exists())
+
+            conn = sqlite3.connect(second)
+            values = [row[0] for row in conn.execute("SELECT value FROM sample ORDER BY rowid")]
+            conn.close()
+            self.assertEqual(values, ["first", "second"])
 
 class CardRenderTests(unittest.TestCase):
     def test_vector_card_is_a_valid_png(self):
