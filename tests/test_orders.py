@@ -12,7 +12,7 @@ from unittest.mock import patch
 from bot.access import _cache, _locks, admins_of, invalidate_admin_cache, is_seller
 from bot.card import make_card
 from bot.db import DB
-from bot.vector import render_card
+from bot.vector import edit_card, render_card
 from bot import svgicons
 from bot.utils import parse_close, parse_offer
 from scripts.backup_db import create_backup
@@ -125,6 +125,56 @@ class BackupTests(unittest.TestCase):
             values = [row[0] for row in conn.execute("SELECT value FROM sample ORDER BY rowid")]
             conn.close()
             self.assertEqual(values, ["first", "second"])
+
+class EditableCardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_edit_card_updates_the_existing_photo_message(self):
+        class FakeBot:
+            def __init__(self):
+                self.call = None
+
+            async def edit_message_media(self, **kwargs):
+                self.call = kwargs
+                return "updated"
+
+        bot = FakeBot()
+        markup = object()
+        result = await edit_card(
+            bot, -100123, 777, "Updated card body",
+            reply_markup=markup, title="Rating"
+        )
+
+        self.assertEqual(result, "updated")
+        self.assertEqual(bot.call["chat_id"], -100123)
+        self.assertEqual(bot.call["message_id"], 777)
+        self.assertIs(bot.call["reply_markup"], markup)
+        self.assertEqual(bot.call["media"].caption, "Updated card body")
+
+    async def test_edit_card_removes_stale_buttons_when_all_content_edits_fail(self):
+        class FakeBot:
+            def __init__(self):
+                self.calls = []
+
+            async def edit_message_media(self, **kwargs):
+                self.calls.append("media")
+                raise RuntimeError("not a photo")
+
+            async def edit_message_caption(self, **kwargs):
+                self.calls.append("caption")
+                raise RuntimeError("not a caption")
+
+            async def edit_message_text(self, **kwargs):
+                self.calls.append("text")
+                raise RuntimeError("not a text message")
+
+            async def edit_message_reply_markup(self, **kwargs):
+                self.calls.append("markup")
+                return None
+
+        bot = FakeBot()
+        result = await edit_card(bot, -100123, 778, "Closed")
+        self.assertIsNone(result)
+        self.assertEqual(bot.calls, ["media", "caption", "text", "markup"])
+
 
 class SvgIconTests(unittest.TestCase):
     def test_complete_premium_icon_set_renders_to_png(self):
