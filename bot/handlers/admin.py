@@ -50,7 +50,7 @@ async def adm_last(cb: CallbackQuery, db: DB):
     t = f"{e('list')} <b>Последние ордеры</b>\n\n"
     t += "\n".join(f"<b>#{r['id']}</b> {r['bname'] or r['buyer_id']} ← {r['sname'] or r['seller_id']} · "
                    f"<b>{money(r['amount'])}</b>{' ✅' if r['verified'] else ''}" for r in rows) or "<i>пусто</i>"
-    await cb.message.answer(t)
+    await answer_card(cb.message, t)
     await cb.answer()
 
 
