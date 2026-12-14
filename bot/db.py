@@ -1,4 +1,5 @@
 import json
+import secrets
 import time
 
 import aiosqlite
@@ -17,7 +18,7 @@ CREATE INDEX IF NOT EXISTS ix_off_chat_status_expiry ON offers(chat_id, status, 
 CREATE TABLE IF NOT EXISTS orders(
   id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, offer_id INTEGER, buyer_id INTEGER,
   seller_id INTEGER, amount REAL, closed_at INTEGER, verified INTEGER DEFAULT 0,
-  proof_file_id TEXT, status TEXT DEFAULT 'ok');
+  proof_file_id TEXT, proof_token TEXT, status TEXT DEFAULT 'ok');
 CREATE INDEX IF NOT EXISTS ix_ord_buyer ON orders(buyer_id);
 CREATE INDEX IF NOT EXISTS ix_ord_seller ON orders(seller_id);
 CREATE INDEX IF NOT EXISTS ix_ord_time ON orders(closed_at);
@@ -43,6 +44,10 @@ class DB:
         # автоматически оставляет режим MEMORY, что удобно для тестов.
         await self.c.execute("PRAGMA journal_mode=WAL")
         await self.c.executescript(SCHEMA)
+        # Add the review token to existing databases without dropping user data.
+        columns = {row["name"] for row in await self._all("PRAGMA table_info(orders)")}
+        if "proof_token" not in columns:
+            await self.c.execute("ALTER TABLE orders ADD COLUMN proof_token TEXT")
         await self.c.commit()
 
     async def close(self):
@@ -177,31 +182,28 @@ class DB:
         await self.c.commit()
         return cur.rowcount > 0
 
-    async def set_proof(self, oid: int, file_id: str) -> bool:
-        """Сохраняет только первый proof до решения админа; дубли не затирают заявку."""
+    async def set_proof(self, oid: int, file_id: str) -> str | None:
+        """Saves the first proof and returns a one-time token for its review buttons."""
+        token = secrets.token_urlsafe(9)
         cur = await self.c.execute(
-            "UPDATE orders SET proof_file_id=? "
-            "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NULL",
-            (file_id, oid))
+            "UPDATE orders SET proof_file_id=?, proof_token=? "
+            "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NULL AND proof_token IS NULL",
+            (file_id, token, oid))
         await self.c.commit()
-        return cur.rowcount == 1
+        return token if cur.rowcount == 1 else None
 
-    async def set_verified(self, oid: int, ok: bool) -> bool:
-        """Атомарно принимает или отклоняет только ожидающий proof.
-
-        После отказа proof_file_id очищается, поэтому селлер может прислать
-        исправленное фото. Старые/повторные кнопки уже не меняют итог.
-        """
+    async def set_verified(self, oid: int, token: str, ok: bool) -> bool:
+        """Processes only the exact proof revision; stale buttons cannot affect a new upload."""
         if ok:
             cur = await self.c.execute(
-                "UPDATE orders SET verified=1 "
-                "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NOT NULL",
-                (oid,))
+                "UPDATE orders SET verified=1, proof_token=NULL "
+                "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NOT NULL AND proof_token=?",
+                (oid, token))
         else:
             cur = await self.c.execute(
-                "UPDATE orders SET verified=0, proof_file_id=NULL "
-                "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NOT NULL",
-                (oid,))
+                "UPDATE orders SET verified=0, proof_file_id=NULL, proof_token=NULL "
+                "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NOT NULL AND proof_token=?",
+                (oid, token))
         await self.c.commit()
         return cur.rowcount == 1
 
