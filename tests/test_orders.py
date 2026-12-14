@@ -10,6 +10,7 @@ import unittest
 from bot.card import make_card
 from bot.db import DB
 from bot.vector import render_card
+from bot import svgicons
 from bot.utils import parse_close, parse_offer
 from scripts.backup_db import create_backup
 from scripts.backup_loop import backup_once
@@ -58,6 +59,17 @@ class BackupTests(unittest.TestCase):
             values = [row[0] for row in conn.execute("SELECT value FROM sample ORDER BY rowid")]
             conn.close()
             self.assertEqual(values, ["first", "second"])
+
+class SvgIconTests(unittest.TestCase):
+    def test_complete_premium_icon_set_renders_to_png(self):
+        icons = svgicons.render_all(px=100)
+        self.assertEqual(set(icons), set(svgicons.GLYPHS))
+        for name, raw in icons.items():
+            with self.subTest(icon=name):
+                image = Image.open(BytesIO(raw))
+                self.assertEqual(image.format, "PNG")
+                self.assertEqual(image.size, (100, 100))
+
 
 class CardRenderTests(unittest.TestCase):
     def test_vector_card_is_a_valid_png(self):
