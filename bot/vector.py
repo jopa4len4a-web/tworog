@@ -186,6 +186,18 @@ async def _send_split(bot, chat_id: int, text: str, reply_markup=None,
 
     try:
         png = await asyncio.to_thread(render_heading, heading)
+        body_units = len(body.encode("utf-16-le")) // 2
+        # Telegram captions support up to 1024 UTF-16 units. Keep short layouts
+        # in one message; only long copy gets a separate native text message.
+        if body_units <= 1024:
+            header = await bot.send_photo(
+                chat_id, BufferedInputFile(png, "tworog-heading.png"),
+                caption=body or None, parse_mode="HTML" if body else None,
+                reply_markup=reply_markup,
+                reply_to_message_id=reply_to_message_id
+            )
+            _remember_header(chat_id, header.message_id, header.message_id)
+            return header
         header = await bot.send_photo(
             chat_id, BufferedInputFile(png, "tworog-heading.png"),
             reply_to_message_id=reply_to_message_id
@@ -195,16 +207,6 @@ async def _send_split(bot, chat_id: int, text: str, reply_markup=None,
             chat_id, text, reply_markup=reply_markup,
             reply_to_message_id=reply_to_message_id
         )
-
-    if not body:
-        if reply_markup:
-            try:
-                await bot.edit_message_reply_markup(
-                    chat_id=chat_id, message_id=header.message_id, reply_markup=reply_markup
-                )
-            except Exception:
-                pass
-        return header
 
     message = await bot.send_message(
         chat_id, body, reply_markup=reply_markup,
@@ -236,13 +238,23 @@ async def edit_text(bot, chat_id: int, message_id: int, text: str, reply_markup=
     heading, body = _split_heading(text)
     header_id = _HEADER_MESSAGES.get((chat_id, message_id))
     if header_id:
-        try:
-            from aiogram.types import BufferedInputFile, InputMediaPhoto
-            title = heading or "ОБНОВЛЕНИЕ"
-            png = await asyncio.to_thread(render_heading, title)
-            media = InputMediaPhoto(
-                media=BufferedInputFile(png, "tworog-heading.png")
+        from aiogram.types import BufferedInputFile, InputMediaPhoto
+        title = heading or "ОБНОВЛЕНИЕ"
+        png = await asyncio.to_thread(render_heading, title)
+        caption_text = (body if heading else text) if header_id == message_id else None
+        if caption_text is not None and len(caption_text.encode("utf-16-le")) // 2 > 1024:
+            caption_text = caption_text[:900] + "…"
+        media = InputMediaPhoto(
+            media=BufferedInputFile(png, "tworog-heading.png"),
+            caption=caption_text,
+            parse_mode="HTML" if caption_text else None
+        )
+        if header_id == message_id:
+            return await bot.edit_message_media(
+                chat_id=chat_id, message_id=header_id, media=media,
+                reply_markup=reply_markup
             )
+        try:
             await bot.edit_message_media(
                 chat_id=chat_id, message_id=header_id, media=media
             )
