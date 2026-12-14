@@ -1,12 +1,12 @@
 from aiogram import Bot, F, Router
 from ..vector import answer_text
-from aiogram.filters import CommandObject, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from ..config import cfg
 from ..db import DB
 from ..emoji import e
-from ..texts import handle, name_of
+from ..texts import handle, help_text, name_of
 from ..utils import money
 
 router = Router()
@@ -27,6 +27,21 @@ async def start(m: Message, command: CommandObject):
         return await answer_text(m, f"{e('photo')} Отправь фото закрытого ордера <b>#{oid}</b> одним сообщением.")
     await answer_text(m, f"{e('shield')} <b>Привет!</b> Я веду ордера в чате: принимаю позиции, "
                    "считаю обороты, статусы и рейтинг.\n\nДобавь меня в группу и напиши <code>/help</code>.")
+
+
+@router.message(Command("help"))
+async def private_help(m: Message):
+    await answer_text(m, help_text(cfg.offer_ttl_min))
+
+
+@router.message(Command("proof"))
+async def proof_hint(m: Message):
+    await answer_text(
+        m,
+        "<b>Загрузка proof</b>\nОтправь фото закрытого ордера с подписью "
+        "<code>/proof chat_id:order_id</code>. Также можно открыть персональную ссылку "
+        "из карточки закрытого ордера и просто отправить фото в открывшийся диалог."
+    )
 
 
 @router.message(F.photo)
