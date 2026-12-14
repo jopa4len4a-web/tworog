@@ -58,32 +58,32 @@ async def adm_last(cb: CallbackQuery, db: DB):
 async def genemoji(m: Message, bot: Bot, command: CommandObject):
     """/genemoji — нарисовать графитовые премиум-эмодзи и подключить их (/genemoji 2 — новая версия набора)."""
     ver = int(command.args) if command.args and command.args.strip().isdigit() else 1
-    await m.answer("🎨 Рисую графитовый набор и создаю эмодзи-пак…")
+    await answer_card(m, "🎨 Рисую графитовый набор и создаю эмодзи-пак…")
     try:
         name, n = await emojigen.generate(bot, m.from_user.id, ver)
     except Exception as ex:
-        return await m.answer(f"❌ Не вышло: <code>{ex}</code>\nУбедись, что ты нажимал /start у бота.")
-    await m.answer(f"✅ Готово: <b>{n}</b> эмодзи подключено.\nhttps://t.me/addemoji/{name}")
+        return await answer_card(m, f"❌ Не вышло: <code>{ex}</code>\nУбедись, что ты нажимал /start у бота.")
+    await answer_card(m, f"✅ Готово: <b>{n}</b> эмодзи подключено.\nhttps://t.me/addemoji/{name}")
 
 
 @router.message(Command("cancel"))
 async def cancel(m: Message, command: CommandObject, db: DB):
     if not command.args or not command.args.strip().isdigit():
-        return await m.answer("Формат: <code>/cancel 1030</code>")
+        return await answer_card(m, "Формат: <code>/cancel 1030</code>")
     ok = await db.cancel_order(int(command.args))
-    await m.answer(f"{e('check')} Ордер отменён, статистика пересчитана." if ok else f"{e('cross')} Не найден.")
+    await answer_card(m, f"{e('check')} Ордер отменён, статистика пересчитана." if ok else f"{e('cross')} Не найден.")
 
 
 @router.message(Command("setrank"))
 async def setrank(m: Message, command: CommandObject, db: DB):
     parts = (command.args or "").split(maxsplit=1)
     if len(parts) != 2:
-        return await m.answer("Формат: <code>/setrank @user Власть</code>")
+        return await answer_card(m, "Формат: <code>/setrank @user Власть</code>")
     u = await db.find_user(parts[0])
     if not u:
-        return await m.answer(f"{e('cross')} Пользователь не найден (он должен хоть раз писать в чате).")
+        return await answer_card(m, f"{e('cross')} Пользователь не найден (он должен хоть раз писать в чате).")
     await db.set_rank_override(u["user_id"], None if parts[1].lower() == "clear" else parts[1])
-    await m.answer(f"{e('check')} Готово: {name_of(u)} → <b>{parts[1]}</b>")
+    await answer_card(m, f"{e('check')} Готово: {name_of(u)} → <b>{parts[1]}</b>")
 
 
 @router.callback_query(F.data.startswith("pf:"))
