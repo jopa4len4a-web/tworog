@@ -1,6 +1,6 @@
 """Ордера в группе: приём «хав», закрытие селлером, отмена, калькулятор."""
 import json
-from ..vector import edit_card, send_card
+from ..vector import edit_card, send_card, send_text
 import time
 from html import escape
 
@@ -62,9 +62,9 @@ async def on_close(m: Message, bot: Bot, db: DB):
     if not ok or not m.from_user or m.from_user.is_bot:
         return
     if not await is_seller(bot, m.chat.id, m.from_user.id):
-        return await send_card(m, f"{e('ban')} Ордера закрывают селлеры (админы чата).")
+        return await send_text(m, f"{e('ban')} Ордера закрывают селлеры (админы чата).")
     if amount is None:
-        return await send_card(m, f"{e('usdt')} Укажи сумму: <code>+25.1</code> (USDT) "
+        return await send_text(m, f"{e('usdt')} Укажи сумму: <code>+25.1</code> (USDT) "
                              f"или <code>+7200/88</code> (₽ / курс).")
     if not 0 < amount <= 1_000_000:
         return
@@ -74,15 +74,15 @@ async def on_close(m: Message, bot: Bot, db: DB):
     buyer_id = linked_offer["buyer_id"] if linked_offer else (
         replied.from_user.id if replied.from_user and not replied.from_user.is_bot else None)
     if not buyer_id:
-        return await send_card(m, f"{e('cross')} Ответь на сообщение покупателя, чтобы указать получателя ордера.")
+        return await send_text(m, f"{e('cross')} Ответь на сообщение покупателя, чтобы указать получателя ордера.")
     if buyer_id == m.from_user.id:
-        return await send_card(m, f"{e('cross')} Нельзя закрыть ордер на самого себя.")
+        return await send_text(m, f"{e('cross')} Нельзя закрыть ордер на самого себя.")
 
     await reg(db, m.from_user)
     if replied.from_user and not replied.from_user.is_bot:
         await reg(db, replied.from_user)
     elif not await db.get_user(buyer_id):
-        return await send_card(m, f"{e('cross')} Не нашёл покупателя в базе. Пусть он сначала напишет в чате.")
+        return await send_text(m, f"{e('cross')} Не нашёл покупателя в базе. Пусть он сначала напишет в чате.")
 
     seller = await db.get_user(m.from_user.id)
     buyer = await db.get_user(buyer_id)
@@ -91,11 +91,11 @@ async def on_close(m: Message, bot: Bot, db: DB):
     # селлера одновременно смогут создать два ордера на одну позицию.
     if linked_offer:
         if linked_offer["status"] != "open":
-            return await send_card(m, f"{e('cross')} Эта позиция уже закрыта, отменена или истекла.\n"
+            return await send_text(m, f"{e('cross')} Эта позиция уже закрыта, отменена или истекла.\n"
                                       "Для нового ордера ответь на другое сообщение покупателя.")
         order_id = await db.close_order(linked_offer, m.from_user.id, amount)
         if order_id is None:
-            return await send_card(m, f"{e('cross')} Позиция уже занята другим селлером или время её действия истекло.")
+            return await send_text(m, f"{e('cross')} Позиция уже занята другим селлером или время её действия истекло.")
     else:
         # Ручной ордер разрешён ответом на любое обычное сообщение покупателя,
         # но одно исходное сообщение нельзя закрыть дважды разными селлерами.
@@ -104,7 +104,7 @@ async def on_close(m: Message, bot: Bot, db: DB):
             reply_msg_id=replied.message_id
         )
         if order_id is None:
-            return await send_card(m, f"{e('cross')} На это сообщение уже создан ордер.")
+            return await send_text(m, f"{e('cross')} На это сообщение уже создан ордер.")
 
     await db.touch_day(buyer_id)
     await db.touch_day(m.from_user.id)
@@ -131,7 +131,7 @@ async def cmd_balances(m: Message, bot: Bot, db: DB):
         return
     offers = await db.open_offers(m.chat.id)
     if not offers:
-        return await send_card(m, "Сейчас открытых позиций нет.")
+        return await send_text(m, "Сейчас открытых позиций нет.")
     now = int(time.time())
     blocks = []
     for offer in offers:
@@ -166,7 +166,7 @@ async def cmd_balances(m: Message, bot: Bot, db: DB):
         body = heading + "\n\n" + "\n\n".join(page)
         if page_no == len(pages):
             body += "\n\nЧтобы закрыть ордер, ответь <code>+сумма</code> на любое сообщение покупателя."
-        await send_card(m, body)
+        await send_text(m, body)
 
 
 
@@ -177,7 +177,7 @@ async def on_text(m: Message, bot: Bot, db: DB):
         return
     res = parse_calc(m.text)
     if res is not None:
-        return await send_card(m, f"{e('calc')} <code>{escape(m.text.strip())}</code> = <b>{fmt(res, 4)}</b>")
+        return await send_text(m, f"{e('calc')} <code>{escape(m.text.strip())}</code> = <b>{fmt(res, 4)}</b>")
     positions = parse_offer(m.text)
     if not positions:
         return
