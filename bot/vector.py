@@ -116,10 +116,44 @@ def render_card(title: str, body: str, eyebrow: str = "TWARAGA  /  SYSTEM") -> b
         content_lines = _plain(body).splitlines()
         title = content_lines[0] if content_lines else "Информация"
         body = "\n".join(content_lines[1:]) if len(content_lines) > 1 else " "
-    # Pillow is deliberately used for Telegram transport: BotHost may not ship libcairo.
-    # The layout is still authored as vector geometry and remains independent of Cairo.
-    return _render_pillow(_plain(title), _plain(body), eyebrow)
-
+    title = _plain(title)
+    body = _plain(body)
+    lines = []
+    for paragraph in body.splitlines() or [""]:
+        words = paragraph.split()
+        line = ""
+        for word in words:
+            test = (line + " " + word).strip()
+            if line and len(test) > 43:
+                lines.append(line)
+                line = word
+            else:
+                line = test
+        lines.append(line)
+    lines = lines[:70]
+    height = max(500, 300 + len(lines) * 42)
+    body_svg = "".join(
+        f'<text x="94" y="{260 + i*42}" class="body">{html.escape(line)}</text>'
+        for i, line in enumerate(lines)
+    )
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="{height}" viewBox="0 0 1000 {height}">
+      <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101216"/><stop offset=".55" stop-color="#20242b"/><stop offset="1" stop-color="#111318"/></linearGradient>
+      <linearGradient id="edge"><stop stop-color="#8c96a5"/><stop offset=".5" stop-color="#f4f6fa"/><stop offset="1" stop-color="#68717f"/></linearGradient></defs>
+      <rect width="1000" height="{height}" fill="url(#bg)"/>
+      <rect x="26" y="26" width="948" height="{height-52}" rx="38" fill="#202630" stroke="#ffffff" stroke-opacity=".16" stroke-width="2"/>
+      <path d="M66 28 H934" stroke="url(#edge)" stroke-width="3"/>
+      <text x="92" y="100" class="eyebrow">{html.escape(eyebrow)}</text>
+      <text x="92" y="178" class="title">{html.escape(title[:70])}</text>
+      <path d="M92 210 H908" stroke="#ffffff" stroke-opacity=".16"/>
+      {body_svg}
+      <text x="92" y="{height-60}" class="foot">TWARAGA  ·  ORDER SYSTEM</text>
+      <style>text {{ font-family: "DejaVu Sans", sans-serif; }} .eyebrow {{fill:#a6afbd;font-size:19px;font-weight:700;letter-spacing:5px}} .title {{fill:#f4f6f9;font-size:44px;font-weight:700}} .body {{fill:#d4dae3;font-size:25px}} .foot {{fill:#818b9a;font-size:15px;font-weight:700;letter-spacing:2px}}</style>
+    </svg>'''
+    try:
+        import resvg_py
+        return bytes(resvg_py.svg_to_bytes(svg_string=svg, width=1000, height=height))
+    except Exception:
+        return _render_pillow(title, body, eyebrow)
 
 async def send_card(message, text: str, reply_markup=None, title: str = "Информация"):
     from aiogram.types import BufferedInputFile
