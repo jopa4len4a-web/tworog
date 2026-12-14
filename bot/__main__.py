@@ -8,6 +8,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
 from . import emojigen, fonts
+from .commands import install_command_menus
 from .vector import edit_card
 from .config import cfg
 from .db import DB
@@ -42,6 +43,10 @@ async def main():
     db = DB(cfg.db_path)
     await db.init()
     bot = Bot(cfg.token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    try:
+        await install_command_menus(bot, cfg.admin_ids)
+    except Exception:
+        logging.exception("Не удалось обновить меню команд Telegram")
     dp = Dispatcher()
     dp["db"] = db
     dp.include_routers(admin.router, private.router, moderation.router, usercmds.router, group.router)
