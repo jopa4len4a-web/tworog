@@ -16,7 +16,7 @@ def create_backup(source: Path, keep: int = 14) -> Path:
 
     backup_dir = source.parent / "backups"
     backup_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     target = backup_dir / f"bot-{stamp}.db"
     temporary = backup_dir / f".{target.name}.tmp"
 
