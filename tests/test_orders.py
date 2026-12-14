@@ -1,9 +1,33 @@
 import sqlite3
+from io import BytesIO
+
+from PIL import Image
 import tempfile
 import unittest
 
+from bot.card import make_card
 from bot.db import DB
+from bot.vector import render_card
 from bot.utils import parse_close, parse_offer
+
+
+class CardRenderTests(unittest.TestCase):
+    def test_vector_card_is_a_valid_png(self):
+        raw = render_card("Проверка", "Кириллица и ордер #123")
+        image = Image.open(BytesIO(raw))
+        self.assertEqual(image.format, "PNG")
+        self.assertEqual(image.size[0], 1000)
+        self.assertGreater(image.size[1], 300)
+
+    def test_profile_card_is_a_valid_png(self):
+        raw = make_card(
+            user_id=101, name="Тестовый участник", username="tester",
+            rank="Buyer", orders=4, turnover=120.5, best=50,
+            days=2, avatar=None, next_name="Big buyer", progress=0.4
+        )
+        image = Image.open(BytesIO(raw))
+        self.assertEqual(image.format, "PNG")
+        self.assertEqual(image.size, (1200, 660))
 
 
 class OfferParserTests(unittest.TestCase):
