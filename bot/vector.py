@@ -283,20 +283,37 @@ async def edit_text(bot, chat_id: int, message_id: int, text: str, reply_markup=
             reply_markup=reply_markup
         )
     except Exception:
-        # Compatibility with photo cards created by versions before the split layout.
+        # Upgrade legacy photo cards in place instead of keeping their old rasterized copy.
         try:
-            return await bot.edit_message_caption(
-                chat_id=chat_id, message_id=message_id, caption=text,
+            from aiogram.types import BufferedInputFile, InputMediaPhoto
+            legacy_title, legacy_body = _split_heading(text)
+            caption = legacy_body if legacy_title else text
+            png = await asyncio.to_thread(
+                render_heading, legacy_title or "ОБНОВЛЕНИЕ"
+            )
+            media = InputMediaPhoto(
+                media=BufferedInputFile(png, "tworog-heading.png"),
+                caption=caption if len(caption.encode("utf-16-le")) // 2 <= 1024 else None,
+                parse_mode="HTML" if caption and len(caption.encode("utf-16-le")) // 2 <= 1024 else None
+            )
+            return await bot.edit_message_media(
+                chat_id=chat_id, message_id=message_id, media=media,
                 reply_markup=reply_markup
             )
         except Exception:
             try:
-                await bot.edit_message_reply_markup(
-                    chat_id=chat_id, message_id=message_id, reply_markup=None
+                return await bot.edit_message_caption(
+                    chat_id=chat_id, message_id=message_id, caption=text,
+                    reply_markup=reply_markup
                 )
             except Exception:
-                pass
-            return None
+                try:
+                    await bot.edit_message_reply_markup(
+                        chat_id=chat_id, message_id=message_id, reply_markup=None
+                    )
+                except Exception:
+                    pass
+                return None
 
 
 async def edit_card(bot, chat_id: int, message_id: int, text: str, reply_markup=None,
