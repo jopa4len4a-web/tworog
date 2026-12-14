@@ -5,7 +5,10 @@ import os
 import time
 from pathlib import Path
 
-from backup_db import create_backup
+try:
+    from .backup_db import create_backup
+except ImportError:  # direct execution: python scripts/backup_loop.py
+    from backup_db import create_backup
 
 logging.basicConfig(
     level=os.getenv("BACKUP_LOG_LEVEL", "INFO").upper(),
