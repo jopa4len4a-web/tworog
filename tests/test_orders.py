@@ -1,3 +1,5 @@
+import sqlite3
+import tempfile
 import unittest
 
 from bot.db import DB
@@ -113,6 +115,53 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
         )
         await self.db.cancel_order(order_id)
         self.assertIsNone(await self.db.set_proof(order_id, "file-cancelled"))
+
+    async def test_manual_order_can_only_close_a_message_once(self):
+        first = await self.db.create_manual_order(
+            chat_id=-100123, buyer_id=101, seller_id=202, amount=25.1,
+            reply_msg_id=7001
+        )
+        second = await self.db.create_manual_order(
+            chat_id=-100123, buyer_id=101, seller_id=303, amount=25.1,
+            reply_msg_id=7001
+        )
+
+        self.assertIsNotNone(first)
+        self.assertIsNone(second)
+        rows = await self.db._all("SELECT * FROM orders WHERE reply_msg_id=?", (7001,))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["seller_id"], 202)
+
+    async def test_existing_database_gets_new_columns_without_data_loss(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = folder + "/bot.db"
+            original = DB(path)
+            await original.init()
+            order_id = await original.create_manual_order(
+                chat_id=-100123, buyer_id=101, seller_id=202, amount=25.1
+            )
+            await original.close()
+
+            raw = sqlite3.connect(path)
+            raw.execute("DROP INDEX IF EXISTS uq_orders_manual_reply")
+            raw.execute("ALTER TABLE orders DROP COLUMN reply_msg_id")
+            raw.execute("ALTER TABLE orders DROP COLUMN proof_token")
+            raw.commit()
+            raw.close()
+
+            upgraded = DB(path)
+            await upgraded.init()
+            columns = {row["name"] for row in await upgraded._all("PRAGMA table_info(orders)")}
+            order = await upgraded.get_order(order_id)
+            indexes = await upgraded._all(
+                "SELECT name FROM sqlite_master WHERE type='index' AND name='uq_orders_manual_reply'"
+            )
+            self.assertIn("proof_token", columns)
+            self.assertIn("reply_msg_id", columns)
+            self.assertIsNotNone(order)
+            self.assertEqual(order["buyer_id"], 101)
+            self.assertTrue(indexes)
+            await upgraded.close()
 
     async def test_manual_order_does_not_require_an_active_offer(self):
         order_id = await self.db.create_manual_order(
