@@ -2,6 +2,7 @@
 import asyncio
 import html
 import re
+from pathlib import Path
 from html.parser import HTMLParser
 from io import BytesIO
 
@@ -147,46 +148,98 @@ def _render_pillow(title: str, body: str, eyebrow: str) -> bytes:
     im.save(out, "PNG", optimize=True)
     return out.getvalue()
 
-def render_card(title: str, body: str, eyebrow: str = "TWARAGA  /  SYSTEM") -> bytes:
-    if title == "Информация":
-        content_lines = _plain(body).splitlines()
-        title = content_lines[0] if content_lines else "Информация"
-        body = "\n".join(content_lines[1:]) if len(content_lines) > 1 else " "
-    title = _plain(title)
-    body = _plain(body)
-    lines = []
-    for paragraph in body.splitlines() or [""]:
-        words = paragraph.split()
-        line = ""
-        for word in words:
-            test = (line + " " + word).strip()
-            if line and len(test) > 43:
-                lines.append(line)
-                line = word
-            else:
-                line = test
-        lines.append(line)
-    lines = lines[:70]
-    height = max(500, 300 + len(lines) * 42)
-    body_svg = "".join(
-        f'<text x="94" y="{260 + i*42}" class="body">{html.escape(line)}</text>'
-        for i, line in enumerate(lines)
+CARD_TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "cards" / "graphite-frame.svg"
+
+
+_EMOJI_RE = re.compile(
+    "[\U0001F000-\U0001FAFF\U00002600-\U000027BF\uFE0F\u200d]+"
+)
+
+
+def _display_text(value: str) -> str:
+    """Telegram HTML/custom emoji -> clean text suitable for a compact graphic card."""
+    return _EMOJI_RE.sub(" ", _plain(value)).replace("\u00a0", " ").strip()
+
+
+def _svg_card(title: str, body: str, eyebrow: str) -> bytes:
+    """Render the repository's editable SVG card template through resvg."""
+    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    title_font = _font(38, True)
+    body_font = _font(23, False)
+    title_lines = _wrap(title, title_font, probe, 735)[:2]
+    body_lines = _wrap(body, body_font, probe, 820)[:64]
+    if not body_lines:
+        body_lines = ["Нет данных."]
+
+    title_top = 132
+    title_step = 46
+    divider_y = max(205, title_top + len(title_lines) * title_step + 18)
+    body_top = divider_y + 48
+    content = []
+    y = body_top
+    for line in body_lines:
+        if not line:
+            y += 18
+            continue
+        bullet = bool(re.match(r"^(?:[•·–—-]|\d+[.)])\s*", line))
+        clean = re.sub(r"^(?:[•·–—-]|\d+[.)])\s*", "", line) if bullet else line
+        if bullet:
+            content.append(f'<circle cx="94" cy="{y-8}" r="4" fill="#b7bec9"/>')
+            x = 116
+        else:
+            x = 92
+        content.append(f'<text x="{x}" y="{y}" class="body">{html.escape(clean)}</text>')
+        y += 38
+
+    height = max(440, min(3400, y + 132))
+    title_svg = "".join(
+        f'<text x="188" y="{title_top+i*title_step}" class="title">{html.escape(line)}</text>'
+        for i, line in enumerate(title_lines)
     )
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="{height}" viewBox="0 0 1000 {height}">
-      <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101216"/><stop offset=".55" stop-color="#20242b"/><stop offset="1" stop-color="#111318"/></linearGradient>
-      <linearGradient id="edge"><stop stop-color="#8c96a5"/><stop offset=".5" stop-color="#f4f6fa"/><stop offset="1" stop-color="#68717f"/></linearGradient></defs>
-      <rect width="1000" height="{height}" fill="url(#bg)"/>
-      <rect x="26" y="26" width="948" height="{height-52}" rx="38" fill="#202630" stroke="#ffffff" stroke-opacity=".16" stroke-width="2"/>
-      <path d="M66 28 H934" stroke="url(#edge)" stroke-width="3"/>
-      <text x="92" y="100" class="eyebrow">{html.escape(eyebrow)}</text>
-      <text x="92" y="178" class="title">{html.escape(title[:70])}</text>
-      <path d="M92 210 H908" stroke="#ffffff" stroke-opacity=".16"/>
-      {body_svg}
-      <text x="92" y="{height-60}" class="foot">TWARAGA  ·  ORDER SYSTEM</text>
-      <style>text {{ font-family: "DejaVu Sans", sans-serif; }} .eyebrow {{fill:#a6afbd;font-size:19px;font-weight:700;letter-spacing:5px}} .title {{fill:#f4f6f9;font-size:44px;font-weight:700}} .body {{fill:#d4dae3;font-size:25px}} .foot {{fill:#818b9a;font-size:15px;font-weight:700;letter-spacing:2px}}</style>
-    </svg>'''
-    # Stable Pillow renderer: no cairo/resvg native libraries required on BotHost.
-    return _render_pillow(title, body, eyebrow)
+    header = (
+        '<g><rect x="66" y="62" width="92" height="92" rx="24" class="icon-plate"/>'
+        '<path d="M91 88 H133 V127 H91 Z M99 99 H125 M99 108 H125 M99 117 H119" '
+        'fill="none" stroke="#e7ebf0" stroke-width="4" stroke-linecap="round"/>'
+        '</g>'
+        f'<text x="188" y="82" class="eyebrow">{html.escape(eyebrow.upper())}</text>'
+        + title_svg
+    )
+    template = CARD_TEMPLATE.read_text("utf-8")
+    svg = (template
+        .replace("{{HEIGHT}}", str(height))
+        .replace("{{PLATE_HEIGHT}}", str(height - 52))
+        .replace("{{HEADER}}", header)
+        .replace("{{DIVIDER_Y}}", str(divider_y))
+        .replace("{{CONTENT}}", "".join(content))
+        .replace("{{FOOTER_Y}}", str(height - 82))
+        .replace("{{FOOTER_TEXT_Y}}", str(height - 46)))
+    try:
+        import resvg_py
+        return bytes(resvg_py.svg_to_bytes(svg_string=svg, width=1000, height=height))
+    except Exception:
+        try:
+            import cairosvg
+            return cairosvg.svg2png(bytestring=svg.encode("utf-8"), output_width=1000, output_height=height)
+        except Exception:
+            raise RuntimeError("SVG renderer unavailable")
+
+
+def render_card(title: str, body: str, eyebrow: str = "TWOROG  /  ORDER SYSTEM") -> bytes:
+    """Build a dynamic, editable SVG card and rasterize it for Telegram photo messages."""
+    raw = _display_text(body)
+    if title == "Информация":
+        lines = raw.splitlines()
+        title = lines[0] if lines else "Информация"
+        body = "\n".join(lines[1:]) if len(lines) > 1 else "Нет дополнительных сведений."
+    else:
+        body = raw
+    title = _display_text(title) or "Информация"
+    body = _display_text(body) or "Нет данных."
+    try:
+        return _svg_card(title, body, eyebrow)
+    except Exception:
+        return _render_pillow(title, body, eyebrow)
+
 
 async def edit_card(bot, chat_id: int, message_id: int, text: str, reply_markup=None,
                    title: str = "Информация"):
@@ -219,28 +272,24 @@ async def edit_card(bot, chat_id: int, message_id: int, text: str, reply_markup=
 
 
 async def send_text(message, text: str, reply_markup=None):
-    """Compact Telegram text response for lists, commands and operational notices."""
-    return await message.reply(text, reply_markup=reply_markup)
+    """Send every command/notice as a branded vector card."""
+    return await send_card(message, text, reply_markup=reply_markup)
 
 
 async def answer_text(message, text: str, reply_markup=None):
-    """Send a clean text message without generating a raster card."""
-    return await message.answer(text, reply_markup=reply_markup)
+    """Send a branded vector card without replying to an earlier message."""
+    return await answer_card(message, text, reply_markup=reply_markup)
 
 
 async def send_text_to(bot, chat_id: int, text: str, reply_markup=None):
-    """Send a formatted Telegram text notification to a private/group chat."""
-    return await bot.send_message(chat_id, text, reply_markup=reply_markup)
+    """Send a branded vector card to another Telegram chat."""
+    return await send_card_to(bot, chat_id, text, reply_markup=reply_markup)
 
 
 async def edit_text(bot, chat_id: int, message_id: int, text: str, reply_markup=None):
-    """Edit an existing text message; return None when Telegram refuses the edit."""
-    try:
-        return await bot.edit_message_text(
-            chat_id=chat_id, message_id=message_id, text=text, reply_markup=reply_markup
-        )
-    except Exception:
-        return None
+    """Edit an existing command card in place, preserving its inline keyboard."""
+    return await edit_card(bot, chat_id, message_id, text, reply_markup=reply_markup)
+
 
 
 async def send_card_to(bot, chat_id: int, text: str, reply_markup=None, title: str = "Информация"):
