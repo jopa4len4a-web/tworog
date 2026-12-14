@@ -28,7 +28,7 @@ cfg = Config(
     chat_ids=[c for c in _ints(os.getenv("CHAT_IDS") or os.getenv("CHAT_ID") or "") if c != 0],
     admin_ids=_ints(os.getenv("ADMIN_IDS", "")),
     proof_chat_id=int(os.getenv("PROOF_CHAT_ID")) if os.getenv("PROOF_CHAT_ID") else None,
-    offer_ttl_min=int(os.getenv("OFFER_TTL_MIN", "60")),
+    offer_ttl_min=int(os.getenv("OFFER_TTL_MIN", "30")),
     tz=os.getenv("TZ", "Europe/Moscow"),
     db_path=os.getenv("DB_PATH", "data/bot.db"),
 )
