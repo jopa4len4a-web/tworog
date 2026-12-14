@@ -1,6 +1,6 @@
 """Модерация: /ban /unban /mute /unmute /modlog — для админов чата с правом ограничивать."""
 from datetime import timedelta
-from ..vector import send_card
+from ..vector import send_text
 from html import escape
 
 from aiogram import Bot, Router
@@ -45,12 +45,12 @@ async def _resolve(m: Message, db: DB, tokens: list[str]):
 async def _prepare(m: Message, bot: Bot, db: DB, command: CommandObject):
     """Общая проверка: права модератора, цель, защита админов. -> (uid, name, rest) | None."""
     if not m.from_user or not await can_restrict(bot, m.chat.id, m.from_user.id):
-        await send_card(m, f"{e('ban')} Нужны права админа с правом ограничивать участников.")
+        await send_text(m, f"{e('ban')} Нужны права админа с правом ограничивать участников.")
         return None
     tokens = (command.args or "").split()
     got = await _resolve(m, db, tokens)
     if not got:
-        await send_card(m, "Укажи пользователя: ответом на сообщение или <code>@ник</code> / id.")
+        await send_text(m, "Укажи пользователя: ответом на сообщение или <code>@ник</code> / id.")
         return None
     uid, name, rest = got
     if uid == (await bot.get_me()).id:
@@ -58,7 +58,7 @@ async def _prepare(m: Message, bot: Bot, db: DB, command: CommandObject):
     try:
         member = await bot.get_chat_member(m.chat.id, uid)
         if member.status in ("creator", "administrator"):
-            await send_card(m, f"{e('shield')} Админов ограничивать нельзя.")
+            await send_text(m, f"{e('shield')} Админов ограничивать нельзя.")
             return None
     except Exception:
         pass
@@ -93,9 +93,9 @@ async def cmd_mute(m: Message, bot: Bot, db: DB, command: CommandObject):
         await bot.restrict_chat_member(m.chat.id, uid, permissions=ChatPermissions(can_send_messages=False),
                                        until_date=until)
     except Exception as ex:
-        return await send_card(m, f"{e('cross')} Не удалось: <code>{escape(str(ex))}</code>")
+        return await send_text(m, f"{e('cross')} Не удалось: <code>{escape(str(ex))}</code>")
     await db.log_mod(m.chat.id, uid, m.from_user.id, "mute", reason, mins)
-    await send_card(m, f"{e('mute')} <b>Мут</b> · {_link(uid, name)}" + _tail(mins if until else None, reason, m))
+    await send_text(m, f"{e('mute')} <b>Мут</b> · {_link(uid, name)}" + _tail(mins if until else None, reason, m))
 
 
 @router.message(Command("unmute"))
@@ -112,9 +112,9 @@ async def cmd_unmute(m: Message, bot: Bot, db: DB, command: CommandObject):
             can_send_other_messages=True, can_add_web_page_previews=True)
         await bot.restrict_chat_member(m.chat.id, uid, permissions=perms)
     except Exception as ex:
-        return await send_card(m, f"{e('cross')} Не удалось: <code>{escape(str(ex))}</code>")
+        return await send_text(m, f"{e('cross')} Не удалось: <code>{escape(str(ex))}</code>")
     await db.log_mod(m.chat.id, uid, m.from_user.id, "unmute")
-    await send_card(m, f"{e('check')} Мут снят · {_link(uid, name)}")
+    await send_text(m, f"{e('check')} Мут снят · {_link(uid, name)}")
 
 
 @router.message(Command("ban"))
@@ -128,9 +128,9 @@ async def cmd_ban(m: Message, bot: Bot, db: DB, command: CommandObject):
     try:
         await bot.ban_chat_member(m.chat.id, uid, until_date=until)
     except Exception as ex:
-        return await send_card(m, f"{e('cross')} Не удалось: <code>{escape(str(ex))}</code>")
+        return await send_text(m, f"{e('cross')} Не удалось: <code>{escape(str(ex))}</code>")
     await db.log_mod(m.chat.id, uid, m.from_user.id, "ban", reason, mins)
-    await send_card(m, f"{e('ban')} <b>Бан</b> · {_link(uid, name)}" + _tail(mins if until else None, reason, m))
+    await send_text(m, f"{e('ban')} <b>Бан</b> · {_link(uid, name)}" + _tail(mins if until else None, reason, m))
 
 
 @router.message(Command("unban"))
@@ -142,9 +142,9 @@ async def cmd_unban(m: Message, bot: Bot, db: DB, command: CommandObject):
     try:
         await bot.unban_chat_member(m.chat.id, uid, only_if_banned=True)
     except Exception as ex:
-        return await send_card(m, f"{e('cross')} Не удалось: <code>{escape(str(ex))}</code>")
+        return await send_text(m, f"{e('cross')} Не удалось: <code>{escape(str(ex))}</code>")
     await db.log_mod(m.chat.id, uid, m.from_user.id, "unban")
-    await send_card(m, f"{e('check')} Бан снят · {_link(uid, name)}")
+    await send_text(m, f"{e('check')} Бан снят · {_link(uid, name)}")
 
 
 @router.message(Command("modlog"))
@@ -154,7 +154,7 @@ async def cmd_modlog(m: Message, bot: Bot, db: DB):
     rows = await db.mod_log(m.chat.id, 10)
     t = f"{e('shield')} <b>Журнал модерации</b>\n\n"
     if not rows:
-        return await send_card(m, t + "<i>пусто</i>")
+        return await send_text(m, t + "<i>пусто</i>")
     names = {"mute": "мут", "unmute": "размут", "ban": "бан", "unban": "разбан"}
     for r in rows:
         who = r["tname"] or r["tuser"] or r["target_id"]
@@ -162,4 +162,4 @@ async def cmd_modlog(m: Message, bot: Bot, db: DB):
               + (f" · {fmt_minutes(r['minutes'])}" if r["minutes"] else "")
               + (f" · {escape(r['reason'])}" if r["reason"] else "")
               + f" · {escape(r['aname'] or str(r['admin_id']))}\n")
-    await send_card(m, t)
+    await send_text(m, t)
