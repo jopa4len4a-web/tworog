@@ -1,5 +1,6 @@
 """Ордера в группе: приём «хав», закрытие селлером, отмена, калькулятор."""
 import json
+from ..vector import send_card
 import time
 from html import escape
 
@@ -56,7 +57,7 @@ async def on_close(m: Message, bot: Bot, db: DB):
     if not ok or not m.from_user or m.from_user.is_bot:
         return
     if not await is_seller(bot, m.chat.id, m.from_user.id):
-        return await m.reply(f"{e('ban')} Ордера закрывают селлеры (админы чата).")
+        return await send_card(m, f"{e('ban')} Ордера закрывают селлеры (админы чата).")
     if amount is None:
         return await m.reply(f"{e('usdt')} Укажи сумму: <code>+25.1</code> (USDT) "
                              f"или <code>+7200/88</code> (₽ / курс).")
