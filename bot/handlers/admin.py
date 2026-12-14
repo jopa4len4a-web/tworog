@@ -27,15 +27,36 @@ def panel_kb():
     return kb.as_markup()
 
 
+def back_kb():
+    kb = InlineKeyboardBuilder()
+    kb.button(text="‹ В админку", callback_data="adm:home")
+    return kb.as_markup()
+
+
+def panel_text(counts):
+    return (f"{e('shield')} <b>Админка</b>\n"
+            f"Пользователей: <b>{counts['users']}</b> · "
+            f"открытых позиций: <b>{counts['open_offers']}</b>\n\n"
+            "<code>/cancel номер</code> — отменить ордер\n"
+            "<code>/setrank @user Власть</code> — выдать ранг (<code>clear</code> — снять)\n"
+            "<code>/genemoji</code> — сгенерировать премиум-эмодзи")
+
+
 @router.message(Command("admin"))
 async def admin(m: Message, db: DB):
-    c = await db.counts()
-    await answer_text(m, f"{e('shield')} <b>Админка</b>\nПользователей: <b>{c['users']}</b> · "
-                   f"открытых позиций: <b>{c['open_offers']}</b>\n\n"
-                   "<code>/cancel номер</code> — отменить ордер\n"
-                   "<code>/setrank @user Власть</code> — выдать ранг (<code>clear</code> — снять)\n"
-                   "<code>/genemoji</code> — сгенерировать премиум-эмодзи",
-                   reply_markup=panel_kb())
+    await answer_text(m, panel_text(await db.counts()), reply_markup=panel_kb())
+
+
+@router.callback_query(F.data == "adm:home")
+async def adm_home(cb: CallbackQuery, db: DB):
+    body = panel_text(await db.counts())
+    updated = await edit_text(
+        cb.bot, cb.message.chat.id, cb.message.message_id,
+        body, reply_markup=panel_kb()
+    )
+    if updated is None:
+        await answer_text(cb.message, body, reply_markup=panel_kb())
+    await cb.answer()
 
 
 @router.callback_query(F.data == "adm:stats")
@@ -43,9 +64,12 @@ async def adm_stats(cb: CallbackQuery, db: DB):
     blocks = [(t, await db.chat_stats(None, period_since(k)))
               for k, t in [("day", "Сегодня"), ("week", "Неделя"), ("all", "Всё время")]]
     body = stats_text(blocks, (await db.counts())["open_offers"])
-    updated = await edit_text(cb.bot, cb.message.chat.id, cb.message.message_id, body)
+    updated = await edit_text(
+        cb.bot, cb.message.chat.id, cb.message.message_id, body,
+        reply_markup=back_kb()
+    )
     if updated is None:
-        await answer_text(cb.message, body)
+        await answer_text(cb.message, body, reply_markup=back_kb())
     await cb.answer()
 
 
@@ -59,9 +83,12 @@ async def adm_last(cb: CallbackQuery, db: DB):
         f"<b>{money(r['amount'])}</b>{' ✅' if r['verified'] else ''}"
         for r in rows
     ) or "<i>пусто</i>"
-    updated = await edit_text(cb.bot, cb.message.chat.id, cb.message.message_id, t)
+    updated = await edit_text(
+        cb.bot, cb.message.chat.id, cb.message.message_id, t,
+        reply_markup=back_kb()
+    )
     if updated is None:
-        await answer_text(cb.message, t)
+        await answer_text(cb.message, t, reply_markup=back_kb())
     await cb.answer()
 
 
