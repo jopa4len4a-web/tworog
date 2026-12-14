@@ -1,3 +1,4 @@
+import asyncio
 import json
 import secrets
 import time
@@ -34,6 +35,9 @@ class DB:
     def __init__(self, path: str):
         self.path = path
         self.c: aiosqlite.Connection
+        # aiosqlite shares one connection between handlers; serialize complete
+        # read/write sections so one handler cannot commit another's transaction.
+        self._lock = asyncio.Lock()
 
     async def init(self):
         self.c = await aiosqlite.connect(self.path, timeout=10)
@@ -64,23 +68,33 @@ class DB:
     async def close(self):
         """Закрывает соединение, не оставляя SQLite-файл занятым после остановки."""
         if getattr(self, "c", None) is not None:
-            await self.c.close()
+            async with self._lock:
+                await self.c.close()
 
-    async def _one(self, sql, args=()):
+    async def _one_raw(self, sql, args=()):
         cur = await self.c.execute(sql, args)
         return await cur.fetchone()
 
-    async def _all(self, sql, args=()):
+    async def _all_raw(self, sql, args=()):
         cur = await self.c.execute(sql, args)
         return await cur.fetchall()
 
+    async def _one(self, sql, args=()):
+        async with self._lock:
+            return await self._one_raw(sql, args)
+
+    async def _all(self, sql, args=()):
+        async with self._lock:
+            return await self._all_raw(sql, args)
+
     # ---- users ----
     async def upsert_user(self, uid: int, username: str | None, name: str):
-        await self.c.execute(
-            "INSERT INTO users(user_id,username,name,first_seen) VALUES(?,?,?,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET username=excluded.username, name=excluded.name",
-            (uid, username, name, int(time.time())))
-        await self.c.commit()
+        async with self._lock:
+            await self.c.execute(
+                "INSERT INTO users(user_id,username,name,first_seen) VALUES(?,?,?,?) "
+                "ON CONFLICT(user_id) DO UPDATE SET username=excluded.username, name=excluded.name",
+                (uid, username, name, int(time.time())))
+            await self.c.commit()
 
     async def get_user(self, uid: int):
         return await self._one("SELECT * FROM users WHERE user_id=?", (uid,))
@@ -92,25 +106,53 @@ class DB:
         return await self._one("SELECT * FROM users WHERE lower(username)=lower(?)", (ref,))
 
     async def set_rank_override(self, uid: int, rank: str | None):
-        await self.c.execute("UPDATE users SET rank_override=? WHERE user_id=?", (rank, uid))
-        await self.c.commit()
+        async with self._lock:
+            await self.c.execute("UPDATE users SET rank_override=? WHERE user_id=?", (rank, uid))
+            await self.c.commit()
 
     async def touch_day(self, uid: int):
-        await self.c.execute("INSERT OR IGNORE INTO active_days VALUES(?,?)", (uid, day_str()))
-        await self.c.commit()
+        async with self._lock:
+            await self.c.execute("INSERT OR IGNORE INTO active_days VALUES(?,?)", (uid, day_str()))
+            await self.c.commit()
 
     # ---- offers ----
     async def create_offer(self, chat_id, buyer_id, msg_id, positions, ttl_min) -> int:
         now = int(time.time())
-        cur = await self.c.execute(
-            "INSERT INTO offers(chat_id,buyer_id,msg_id,positions,created_at,expires_at) VALUES(?,?,?,?,?,?)",
-            (chat_id, buyer_id, msg_id, json.dumps(positions), now, now + ttl_min * 60))
-        await self.c.commit()
-        return cur.lastrowid
+        async with self._lock:
+            cur = await self.c.execute(
+                "INSERT INTO offers(chat_id,buyer_id,msg_id,positions,created_at,expires_at) VALUES(?,?,?,?,?,?)",
+                (chat_id, buyer_id, msg_id, json.dumps(positions), now, now + ttl_min * 60))
+            await self.c.commit()
+            return cur.lastrowid
+
+    async def create_offer_replacing(self, chat_id, buyer_id, msg_id, positions, ttl_min):
+        """Atomically replace a buyer's active havs and create the new offer."""
+        now = int(time.time())
+        async with self._lock:
+            try:
+                await self.c.execute("BEGIN IMMEDIATE")
+                old = await self._all_raw(
+                    "SELECT * FROM offers WHERE chat_id=? AND buyer_id=? AND status='open'",
+                    (chat_id, buyer_id))
+                if old:
+                    await self.c.execute(
+                        "UPDATE offers SET status='cancelled' "
+                        "WHERE chat_id=? AND buyer_id=? AND status='open'",
+                        (chat_id, buyer_id))
+                cur = await self.c.execute(
+                    "INSERT INTO offers(chat_id,buyer_id,msg_id,positions,created_at,expires_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (chat_id, buyer_id, msg_id, json.dumps(positions), now, now + ttl_min * 60))
+                await self.c.commit()
+                return cur.lastrowid, old
+            except Exception:
+                await self.c.rollback()
+                raise
 
     async def set_offer_bot_msg(self, offer_id: int, bot_msg_id: int):
-        await self.c.execute("UPDATE offers SET bot_msg_id=? WHERE id=?", (bot_msg_id, offer_id))
-        await self.c.commit()
+        async with self._lock:
+            await self.c.execute("UPDATE offers SET bot_msg_id=? WHERE id=?", (bot_msg_id, offer_id))
+            await self.c.commit()
 
     async def offer_by_msg(self, chat_id: int, msg_id: int):
         return await self._one(
@@ -122,52 +164,60 @@ class DB:
 
     async def set_offer_status(self, oid: int, status: str, only_open=True) -> bool:
         sql = "UPDATE offers SET status=? WHERE id=?" + (" AND status='open'" if only_open else "")
-        cur = await self.c.execute(sql, (status, oid))
-        await self.c.commit()
-        return cur.rowcount > 0
+        async with self._lock:
+            cur = await self.c.execute(sql, (status, oid))
+            await self.c.commit()
+            return cur.rowcount > 0
 
     async def supersede_offers(self, chat_id: int, buyer_id: int):
         """Новый «хав» покупателя отменяет его прежние активные — нет дублей."""
-        rows = await self._all("SELECT * FROM offers WHERE chat_id=? AND buyer_id=? AND status='open'",
-                               (chat_id, buyer_id))
-        if rows:
-            await self.c.execute("UPDATE offers SET status='cancelled' WHERE chat_id=? AND buyer_id=? AND status='open'",
-                                 (chat_id, buyer_id))
-            await self.c.commit()
-        return rows
+        async with self._lock:
+            rows = await self._all_raw(
+                "SELECT * FROM offers WHERE chat_id=? AND buyer_id=? AND status='open'",
+                (chat_id, buyer_id))
+            if rows:
+                await self.c.execute(
+                    "UPDATE offers SET status='cancelled' WHERE chat_id=? AND buyer_id=? AND status='open'",
+                    (chat_id, buyer_id))
+                await self.c.commit()
+            return rows
 
     async def expire_due(self):
         now = int(time.time())
-        rows = await self._all("SELECT * FROM offers WHERE status='open' AND expires_at<=?", (now,))
-        if rows:
-            await self.c.execute("UPDATE offers SET status='expired' WHERE status='open' AND expires_at<=?", (now,))
-            await self.c.commit()
-        return rows
+        async with self._lock:
+            rows = await self._all_raw(
+                "SELECT * FROM offers WHERE status='open' AND expires_at<=?", (now,))
+            if rows:
+                await self.c.execute(
+                    "UPDATE offers SET status='expired' WHERE status='open' AND expires_at<=?", (now,))
+                await self.c.commit()
+            return rows
 
     # ---- orders ----
     async def close_order(self, offer, seller_id: int, amount: float) -> int | None:
         """Атомарно закрывает только ещё активную и не истёкшую позицию."""
         now = int(time.time())
-        try:
-            await self.c.execute("BEGIN IMMEDIATE")
-            cur = await self.c.execute(
-                "UPDATE offers SET status='closed' "
-                "WHERE id=? AND status='open' AND expires_at>?",
-                (offer["id"], now))
-            if cur.rowcount != 1:
+        async with self._lock:
+            try:
+                await self.c.execute("BEGIN IMMEDIATE")
+                cur = await self.c.execute(
+                    "UPDATE offers SET status='closed' "
+                    "WHERE id=? AND status='open' AND expires_at>?",
+                    (offer["id"], now))
+                if cur.rowcount != 1:
+                    await self.c.rollback()
+                    return None
+                cur = await self.c.execute(
+                    "INSERT INTO orders(chat_id,offer_id,buyer_id,seller_id,amount,closed_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (offer["chat_id"], offer["id"], offer["buyer_id"], seller_id,
+                     round(float(amount), 4), now))
+                order_id = cur.lastrowid
+                await self.c.commit()
+                return order_id
+            except Exception:
                 await self.c.rollback()
-                return None
-            cur = await self.c.execute(
-                "INSERT INTO orders(chat_id,offer_id,buyer_id,seller_id,amount,closed_at) "
-                "VALUES(?,?,?,?,?,?)",
-                (offer["chat_id"], offer["id"], offer["buyer_id"], seller_id,
-                 round(float(amount), 4), now))
-            order_id = cur.lastrowid
-            await self.c.commit()
-            return order_id
-        except Exception:
-            await self.c.rollback()
-            raise
+                raise
 
     async def create_manual_order(
         self, chat_id: int, buyer_id: int, seller_id: int, amount: float,
@@ -175,56 +225,61 @@ class DB:
     ) -> int | None:
         """Создаёт один ручной ордер на исходное сообщение покупателя."""
         now = int(time.time())
-        try:
-            await self.c.execute("BEGIN IMMEDIATE")
-            cur = await self.c.execute(
-                "INSERT INTO orders(chat_id,offer_id,buyer_id,seller_id,amount,closed_at,reply_msg_id) "
-                "VALUES(?,NULL,?,?,?,?,?)",
-                (chat_id, buyer_id, seller_id, round(float(amount), 4), now, reply_msg_id))
-            oid = cur.lastrowid
-            await self.c.commit()
-            return oid
-        except aiosqlite.IntegrityError:
-            await self.c.rollback()
-            if reply_msg_id is not None:
-                return None
-            raise
-        except Exception:
-            await self.c.rollback()
-            raise
+        async with self._lock:
+            try:
+                await self.c.execute("BEGIN IMMEDIATE")
+                cur = await self.c.execute(
+                    "INSERT INTO orders(chat_id,offer_id,buyer_id,seller_id,amount,closed_at,reply_msg_id) "
+                    "VALUES(?,NULL,?,?,?,?,?)",
+                    (chat_id, buyer_id, seller_id, round(float(amount), 4), now, reply_msg_id))
+                oid = cur.lastrowid
+                await self.c.commit()
+                return oid
+            except aiosqlite.IntegrityError:
+                await self.c.rollback()
+                if reply_msg_id is not None:
+                    return None
+                raise
+            except Exception:
+                await self.c.rollback()
+                raise
 
     async def get_order(self, oid: int):
         return await self._one("SELECT * FROM orders WHERE id=?", (oid,))
 
     async def cancel_order(self, oid: int) -> bool:
-        cur = await self.c.execute("UPDATE orders SET status='cancelled' WHERE id=? AND status='ok'", (oid,))
-        await self.c.commit()
-        return cur.rowcount > 0
+        async with self._lock:
+            cur = await self.c.execute(
+                "UPDATE orders SET status='cancelled' WHERE id=? AND status='ok'", (oid,))
+            await self.c.commit()
+            return cur.rowcount > 0
 
     async def set_proof(self, oid: int, file_id: str) -> str | None:
         """Saves the first proof and returns a one-time token for its review buttons."""
         token = secrets.token_urlsafe(9)
-        cur = await self.c.execute(
-            "UPDATE orders SET proof_file_id=?, proof_token=? "
-            "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NULL AND proof_token IS NULL",
-            (file_id, token, oid))
-        await self.c.commit()
-        return token if cur.rowcount == 1 else None
+        async with self._lock:
+            cur = await self.c.execute(
+                "UPDATE orders SET proof_file_id=?, proof_token=? "
+                "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NULL AND proof_token IS NULL",
+                (file_id, token, oid))
+            await self.c.commit()
+            return token if cur.rowcount == 1 else None
 
     async def set_verified(self, oid: int, token: str, ok: bool) -> bool:
         """Processes only the exact proof revision; stale buttons cannot affect a new upload."""
-        if ok:
-            cur = await self.c.execute(
-                "UPDATE orders SET verified=1, proof_token=NULL "
-                "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NOT NULL AND proof_token=?",
-                (oid, token))
-        else:
-            cur = await self.c.execute(
-                "UPDATE orders SET verified=0, proof_file_id=NULL, proof_token=NULL "
-                "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NOT NULL AND proof_token=?",
-                (oid, token))
-        await self.c.commit()
-        return cur.rowcount == 1
+        async with self._lock:
+            if ok:
+                cur = await self.c.execute(
+                    "UPDATE orders SET verified=1, proof_token=NULL "
+                    "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NOT NULL AND proof_token=?",
+                    (oid, token))
+            else:
+                cur = await self.c.execute(
+                    "UPDATE orders SET verified=0, proof_file_id=NULL, proof_token=NULL "
+                    "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NOT NULL AND proof_token=?",
+                    (oid, token))
+            await self.c.commit()
+            return cur.rowcount == 1
 
     async def last_orders(self, limit=10):
         return await self._all(
@@ -270,10 +325,11 @@ class DB:
 
     # ---- модерация ----
     async def log_mod(self, chat_id, target_id, admin_id, action, reason=None, minutes=None):
-        await self.c.execute(
-            "INSERT INTO mod_actions(chat_id,target_id,admin_id,action,reason,minutes,ts) VALUES(?,?,?,?,?,?,?)",
-            (chat_id, target_id, admin_id, action, reason, minutes, int(time.time())))
-        await self.c.commit()
+        async with self._lock:
+            await self.c.execute(
+                "INSERT INTO mod_actions(chat_id,target_id,admin_id,action,reason,minutes,ts) VALUES(?,?,?,?,?,?,?)",
+                (chat_id, target_id, admin_id, action, reason, minutes, int(time.time())))
+            await self.c.commit()
 
     async def mod_log(self, chat_id: int, limit=10):
         return await self._all(
