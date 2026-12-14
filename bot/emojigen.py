@@ -19,7 +19,7 @@ def _icons() -> dict[str, bytes]:
     icons = svgicons.render_all()                       # основной путь: SVG -> PNG
     if icons:
         return icons
-    log.warning("cairosvg не найден — рисую иконки через Pillow (pip install cairosvg для SVG-версии)")
+    log.warning("SVG renderer unavailable (resvg_py/cairosvg) — using the Pillow fallback")
     return {k: v for k, v in iconset.render_all().items() if k in emoji.FALLBACK}
 
 
