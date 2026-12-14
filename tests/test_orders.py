@@ -12,7 +12,8 @@ from unittest.mock import patch
 from bot.access import _cache, _locks, admins_of, invalidate_admin_cache, is_seller
 from bot.card import make_card
 from bot.db import DB
-from bot.vector import edit_card, render_card
+from bot.vector import edit_card, edit_text, render_card, render_heading, send_text, _HEADER_MESSAGES
+from bot.fonts import ensure as ensure_font, has_cyrillic
 from bot import svgicons
 from bot.utils import paginate_text_blocks, parse_close, parse_offer
 from scripts.backup_db import create_backup
@@ -127,44 +128,88 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(values, ["first", "second"])
 
 class EditableCardTests(unittest.IsolatedAsyncioTestCase):
-    async def test_edit_card_updates_the_existing_photo_message(self):
+    async def test_command_sends_heading_art_and_native_telegram_body(self):
         class FakeBot:
             def __init__(self):
-                self.call = None
+                self.calls = []
 
-            async def edit_message_media(self, **kwargs):
-                self.call = kwargs
-                return "updated"
+            async def send_photo(self, chat_id, photo, reply_to_message_id=None):
+                self.calls.append(("photo", chat_id, reply_to_message_id, photo))
+                return SimpleNamespace(message_id=901)
+
+            async def send_message(self, chat_id, text, reply_markup=None, reply_to_message_id=None):
+                self.calls.append(("text", chat_id, text, reply_markup, reply_to_message_id))
+                return SimpleNamespace(message_id=902)
 
         bot = FakeBot()
-        markup = object()
-        result = await edit_card(
-            bot, -100123, 777, "Updated card body",
-            reply_markup=markup, title="Rating"
+        message = SimpleNamespace(
+            bot=bot, chat=SimpleNamespace(id=-100123), message_id=800
         )
+        markup = object()
+        result = await send_text(message, "<b>Статистика</b>\nОборот: <b>1 250 USDT</b>", markup)
 
-        self.assertEqual(result, "updated")
-        self.assertEqual(bot.call["chat_id"], -100123)
-        self.assertEqual(bot.call["message_id"], 777)
-        self.assertIs(bot.call["reply_markup"], markup)
-        self.assertIsNone(bot.call["media"].caption)
+        self.assertEqual(result.message_id, 902)
+        self.assertEqual([call[0] for call in bot.calls], ["photo", "text"])
+        self.assertEqual(bot.calls[0][2], 800)
+        self.assertEqual(bot.calls[1][2], "Оборот: <b>1 250 USDT</b>")
+        self.assertIs(bot.calls[1][3], markup)
+        self.assertEqual(bot.calls[1][4], 901)
+        self.assertEqual(_HEADER_MESSAGES[(-100123, 902)], 901)
 
-    async def test_edit_card_removes_stale_buttons_when_all_content_edits_fail(self):
+    async def test_edit_updates_heading_and_native_body_separately(self):
         class FakeBot:
             def __init__(self):
                 self.calls = []
 
             async def edit_message_media(self, **kwargs):
-                self.calls.append("media")
-                raise RuntimeError("not a photo")
+                self.calls.append(("media", kwargs))
+                return "heading-updated"
+
+            async def edit_message_text(self, **kwargs):
+                self.calls.append(("text", kwargs))
+                return "body-updated"
+
+        bot = FakeBot()
+        _HEADER_MESSAGES[(-100123, 903)] = 904
+        markup = object()
+        result = await edit_text(
+            bot, -100123, 903, "<b>Топ селлеров · Неделя</b>\nПока пусто",
+            reply_markup=markup
+        )
+        self.assertEqual(result, "body-updated")
+        self.assertEqual([call[0] for call in bot.calls], ["media", "text"])
+        self.assertEqual(bot.calls[0][1]["message_id"], 904)
+        self.assertEqual(bot.calls[1][1]["message_id"], 903)
+        self.assertEqual(bot.calls[1][1]["text"], "Пока пусто")
+        self.assertIs(bot.calls[1][1]["reply_markup"], markup)
+        _HEADER_MESSAGES.pop((-100123, 903), None)
+
+    async def test_edit_old_photo_card_falls_back_to_caption(self):
+        class FakeBot:
+            async def edit_message_text(self, **kwargs):
+                raise RuntimeError("not a text message")
 
             async def edit_message_caption(self, **kwargs):
-                self.calls.append("caption")
-                raise RuntimeError("not a caption")
+                self.call = kwargs
+                return "updated-caption"
+
+        bot = FakeBot()
+        result = await edit_card(bot, -100123, 777, "Legacy card body")
+        self.assertEqual(result, "updated-caption")
+        self.assertEqual(bot.call["caption"], "Legacy card body")
+
+    async def test_edit_removes_stale_buttons_if_old_message_cannot_be_edited(self):
+        class FakeBot:
+            def __init__(self):
+                self.calls = []
 
             async def edit_message_text(self, **kwargs):
                 self.calls.append("text")
                 raise RuntimeError("not a text message")
+
+            async def edit_message_caption(self, **kwargs):
+                self.calls.append("caption")
+                raise RuntimeError("not a caption")
 
             async def edit_message_reply_markup(self, **kwargs):
                 self.calls.append("markup")
@@ -173,7 +218,7 @@ class EditableCardTests(unittest.IsolatedAsyncioTestCase):
         bot = FakeBot()
         result = await edit_card(bot, -100123, 778, "Closed")
         self.assertIsNone(result)
-        self.assertEqual(bot.calls, ["media", "caption", "text", "markup"])
+        self.assertEqual(bot.calls, ["text", "caption", "markup"])
 
 
 class SvgIconTests(unittest.TestCase):
@@ -188,27 +233,22 @@ class SvgIconTests(unittest.TestCase):
 
 
 class CardRenderTests(unittest.TestCase):
-    def test_vector_card_is_a_valid_png(self):
-        raw = render_card("Проверка", "Кириллица и ордер #123")
-        image = Image.open(BytesIO(raw))
+    def test_heading_is_a_valid_large_png_and_body_is_not_baked_into_it(self):
+        first = render_card("Статистика", "Оборот: 123 USDT")
+        second = render_card("Статистика", "Оборот: 987 USDT")
+        other_title = render_heading("Топ покупателей")
+        image = Image.open(BytesIO(first))
         self.assertEqual(image.format, "PNG")
-        self.assertEqual(image.size[0], 1200)
-        self.assertGreater(image.size[1], 300)
+        self.assertEqual(image.size, (1200, 286))
+        self.assertEqual(first, second)
+        self.assertNotEqual(first, other_title)
 
-    def test_card_body_text_is_actually_rasterized_and_visible(self):
-        first = Image.open(BytesIO(render_card("Проверка", "Сумма: 123 USDT"))).convert("RGB")
-        second = Image.open(BytesIO(render_card("Проверка", "Сумма: 987 USDT"))).convert("RGB")
-        self.assertEqual(first.size, second.size)
-        # Changing only the table value must change pixels in the content area.
-        first_body = first.crop((70, 210, 1130, first.height - 110))
-        second_body = second.crop((70, 210, 1130, second.height - 110))
-        diff = ImageChops.difference(first_body, second_body)
-        self.assertIsNotNone(diff.getbbox())
-        bright = sum(
-            count for value, count in enumerate(first_body.convert("L").histogram())
-            if value >= 170
-        )
-        self.assertGreater(bright, 150)
+    def test_regular_and_bold_fonts_have_cyrillic_glyphs(self):
+        for bold in (False, True):
+            with self.subTest(bold=bold):
+                path = ensure_font(bold=bold)
+                self.assertIsNotNone(path)
+                self.assertTrue(has_cyrillic(path))
 
     def test_profile_card_is_a_valid_png(self):
         raw = make_card(
