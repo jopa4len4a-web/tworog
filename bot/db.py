@@ -131,14 +131,21 @@ class DB:
         async with self._lock:
             try:
                 await self.c.execute("BEGIN IMMEDIATE")
+                # Сначала отделяем истёкшие позиции от действительно активных:
+                # они не должны показываться как «заменённые» новым объявлением.
+                await self.c.execute(
+                    "UPDATE offers SET status='expired' "
+                    "WHERE chat_id=? AND buyer_id=? AND status='open' AND expires_at<=?",
+                    (chat_id, buyer_id, now))
                 old = await self._all_raw(
-                    "SELECT * FROM offers WHERE chat_id=? AND buyer_id=? AND status='open'",
-                    (chat_id, buyer_id))
+                    "SELECT * FROM offers WHERE chat_id=? AND buyer_id=? "
+                    "AND status='open' AND expires_at>?",
+                    (chat_id, buyer_id, now))
                 if old:
                     await self.c.execute(
                         "UPDATE offers SET status='cancelled' "
-                        "WHERE chat_id=? AND buyer_id=? AND status='open'",
-                        (chat_id, buyer_id))
+                        "WHERE chat_id=? AND buyer_id=? AND status='open' AND expires_at>?",
+                        (chat_id, buyer_id, now))
                 cur = await self.c.execute(
                     "INSERT INTO offers(chat_id,buyer_id,msg_id,positions,created_at,expires_at) "
                     "VALUES(?,?,?,?,?,?)",
