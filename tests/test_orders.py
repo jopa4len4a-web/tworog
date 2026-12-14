@@ -234,19 +234,22 @@ class EditableCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(bot.calls[1][1]["reply_markup"], markup)
         _HEADER_MESSAGES.pop((-100123, 904), None)
 
-    async def test_edit_old_photo_card_falls_back_to_caption(self):
+    async def test_edit_old_photo_card_is_upgraded_to_heading_and_native_caption(self):
         class FakeBot:
             async def edit_message_text(self, **kwargs):
                 raise RuntimeError("not a text message")
 
-            async def edit_message_caption(self, **kwargs):
+            async def edit_message_media(self, **kwargs):
                 self.call = kwargs
-                return "updated-caption"
+                return "updated-media"
 
         bot = FakeBot()
-        result = await edit_card(bot, -100123, 777, "Legacy card body")
-        self.assertEqual(result, "updated-caption")
-        self.assertEqual(bot.call["caption"], "Legacy card body")
+        result = await edit_card(
+            bot, -100123, 777, "<b>Новый рейтинг</b>\nТекст остаётся сообщением"
+        )
+        self.assertEqual(result, "updated-media")
+        self.assertEqual(bot.call["message_id"], 777)
+        self.assertEqual(bot.call["media"].caption, "Текст остаётся сообщением")
 
     async def test_edit_removes_stale_buttons_if_old_message_cannot_be_edited(self):
         class FakeBot:
