@@ -291,11 +291,22 @@ async def edit_text(bot, chat_id: int, message_id: int, text: str, reply_markup=
             png = await asyncio.to_thread(
                 render_heading, legacy_title or "ОБНОВЛЕНИЕ"
             )
+            caption_fits = len(caption.encode("utf-16-le")) // 2 <= 1024
             media = InputMediaPhoto(
                 media=BufferedInputFile(png, "tworog-heading.png"),
-                caption=caption if len(caption.encode("utf-16-le")) // 2 <= 1024 else None,
-                parse_mode="HTML" if caption and len(caption.encode("utf-16-le")) // 2 <= 1024 else None
+                caption=caption if caption_fits else None,
+                parse_mode="HTML" if caption and caption_fits else None
             )
+            if not caption_fits:
+                await bot.edit_message_media(
+                    chat_id=chat_id, message_id=message_id, media=media
+                )
+                new_body = await bot.send_message(
+                    chat_id, caption, reply_markup=reply_markup,
+                    reply_to_message_id=message_id
+                )
+                _remember_header(chat_id, new_body.message_id, message_id)
+                return new_body
             return await bot.edit_message_media(
                 chat_id=chat_id, message_id=message_id, media=media,
                 reply_markup=reply_markup
