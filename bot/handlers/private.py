@@ -48,12 +48,13 @@ async def proof(m: Message, bot: Bot, db: DB):
     if order["proof_file_id"]:
         return await answer_card(m, f"{e('clock')} Proof по ордеру <b>#{oid}</b> уже отправлен и ожидает проверки.")
     file_id = m.photo[-1].file_id
-    if not await db.set_proof(oid, file_id):
+    proof_token = await db.set_proof(oid, file_id)
+    if not proof_token:
         return await answer_card(m, f"{e('clock')} Proof уже принят к проверке или ордер закрыт. Проверь статус заявки.")
     buyer, seller = await db.get_user(order["buyer_id"]), await db.get_user(order["seller_id"])
     kb = InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="✅ Подтвердить", callback_data=f"pf:ok:{oid}"),
-        InlineKeyboardButton(text="❌ Отклонить", callback_data=f"pf:no:{oid}")]])
+        InlineKeyboardButton(text="✅ Подтвердить", callback_data=f"pf:ok:{oid}:{proof_token}"),
+        InlineKeyboardButton(text="❌ Отклонить", callback_data=f"pf:no:{oid}:{proof_token}")]])
     cap_admin = (f"{e('photo')} <b>Proof · ордер #{oid}</b>\n"
                  f"Покупатель: {name_of(buyer)}\nСеллер: {handle(seller)}\nСумма: <b>{money(order['amount'])}</b>")
     for target in ([cfg.proof_chat_id] if cfg.proof_chat_id else cfg.admin_ids):
