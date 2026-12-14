@@ -118,13 +118,28 @@ class DB:
 
     # ---- orders ----
     async def close_order(self, offer, seller_id: int, amount: float) -> int | None:
-        if not await self.set_offer_status(offer["id"], "closed"):
-            return None
-        cur = await self.c.execute(
-            "INSERT INTO orders(chat_id,offer_id,buyer_id,seller_id,amount,closed_at) VALUES(?,?,?,?,?,?)",
-            (offer["chat_id"], offer["id"], offer["buyer_id"], seller_id, round(amount, 4), int(time.time())))
-        await self.c.commit()
-        return cur.lastrowid
+        """Атомарно закрывает только ещё активную и не истёкшую позицию."""
+        now = int(time.time())
+        try:
+            await self.c.execute("BEGIN IMMEDIATE")
+            cur = await self.c.execute(
+                "UPDATE offers SET status='closed' "
+                "WHERE id=? AND status='open' AND expires_at>?",
+                (offer["id"], now))
+            if cur.rowcount != 1:
+                await self.c.rollback()
+                return None
+            cur = await self.c.execute(
+                "INSERT INTO orders(chat_id,offer_id,buyer_id,seller_id,amount,closed_at) "
+                "VALUES(?,?,?,?,?,?)",
+                (offer["chat_id"], offer["id"], offer["buyer_id"], seller_id,
+                 round(float(amount), 4), now))
+            order_id = cur.lastrowid
+            await self.c.commit()
+            return order_id
+        except Exception:
+            await self.c.rollback()
+            raise
 
     async def get_order(self, oid: int):
         return await self._one("SELECT * FROM orders WHERE id=?", (oid,))

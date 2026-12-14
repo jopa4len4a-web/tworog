@@ -12,7 +12,7 @@ from ..config import cfg
 from ..db import DB
 from ..emoji import e
 from ..texts import offer_text, order_closed_text
-from ..utils import fmt, norm_positions, parse_calc, parse_close, parse_offer, rank_for
+from ..utils import fmt, norm_positions, parse_calc, parse_close, parse_offer, rank_for, range_text
 
 
 class AllowedChat(Filter):
@@ -46,6 +46,38 @@ async def cb_cancel(cb: CallbackQuery, db: DB):
         pos = norm_positions(json.loads(offer["positions"]))
         await cb.message.edit_text(offer_text(pos, cfg.offer_ttl_min, "cancelled"))
     await cb.answer()
+
+
+# ---------- список активных «хавов» для селлеров ----------
+@router.message(F.text.regexp(r"(?i)^\\s*/?(?:балансы|балики)\\s*$"), ~F.from_user.is_bot)
+async def seller_balances(m: Message, bot: Bot, db: DB):
+    """Команда показывает открытые заявки селлерам; денежных балансов у проекта нет."""
+    if not m.from_user or not await is_seller(bot, m.chat.id, m.from_user.id):
+        return
+    rows = await db.open_offers(m.chat.id)
+    if not rows:
+        return await m.reply(f"{e('list')} <b>Активные хавы</b>\\n\\n<i>Сейчас открытых позиций нет.</i>")
+
+    now = int(__import__("time").time())
+    lines = []
+    for row in rows:
+        buyer = (f"@{escape(row['username'])}" if row["username"]
+                 else escape(row["name"] or str(row["buyer_id"])))
+        left = max(0, (int(row["expires_at"]) - now + 59) // 60)
+        positions = norm_positions(json.loads(row["positions"]))
+        details = []
+        for lo, hi, comment in positions:
+            item = f"<b>{range_text(lo, hi)}</b>"
+            if comment:
+                item += f" · {escape(comment)}"
+            details.append(item)
+        lines.append(
+            f"<b>#{row['id']}</b> · {buyer}\\n"
+            f"{chr(10).join(details)}\\n"
+            f"{e('clock')} {left} мин · ответьте <code>+сумма</code> на исходный хав"
+        )
+    body = f"\\n\\n{e('chat')} ".join(lines)
+    await m.reply(f"{e('list')} <b>Активные хавы · {len(rows)}</b>\\n\\n{body}")
 
 
 # ---------- закрытие ордера: ответ «+25.1» или «+7200/88» ----------
