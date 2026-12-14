@@ -128,18 +128,18 @@ def make_card(*, user_id: int, name: str, username: str | None, rank: str, order
       </style>
     </svg>'''
     try:
-        import cairosvg
-        return cairosvg.svg2png(bytestring=svg.encode("utf-8"), output_width=W, output_height=H)
+        import resvg_py
+        return bytes(resvg_py.svg_to_bytes(svg_string=svg, width=W, height=H))
     except Exception:
         # No native Cairo on some BotHost containers: use the same vector-card transport renderer.
         from .vector import render_card
         body = (
-            f"Пользователь: {name}\\n"
-            f"Статус: {rank}\\n"
-            f"Ордеров: {orders}\\n"
-            f"Оборот: {fmt(turnover)}\\n"
-            f"Лучший ордер: {fmt(best)}\\n"
-            f"Активность: {days} дней\\n"
+            f"Пользователь: {name}\n"
+            f"Статус: {rank}\n"
+            f"Ордеров: {orders}\n"
+            f"Оборот: {fmt(turnover)}\n"
+            f"Лучший ордер: {fmt(best)}\n"
+            f"Активность: {days} дней\n"
             f"Прогресс: {pct}%"
         )
         return render_card("ПРОФИЛЬ", body)
