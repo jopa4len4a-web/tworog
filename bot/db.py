@@ -18,7 +18,7 @@ CREATE INDEX IF NOT EXISTS ix_off_chat_status_expiry ON offers(chat_id, status, 
 CREATE TABLE IF NOT EXISTS orders(
   id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, offer_id INTEGER, buyer_id INTEGER,
   seller_id INTEGER, amount REAL, closed_at INTEGER, verified INTEGER DEFAULT 0,
-  proof_file_id TEXT, proof_token TEXT, status TEXT DEFAULT 'ok');
+  proof_file_id TEXT, proof_token TEXT, reply_msg_id INTEGER, status TEXT DEFAULT 'ok');
 CREATE INDEX IF NOT EXISTS ix_ord_buyer ON orders(buyer_id);
 CREATE INDEX IF NOT EXISTS ix_ord_seller ON orders(seller_id);
 CREATE INDEX IF NOT EXISTS ix_ord_time ON orders(closed_at);
@@ -48,6 +48,12 @@ class DB:
         columns = {row["name"] for row in await self._all("PRAGMA table_info(orders)")}
         if "proof_token" not in columns:
             await self.c.execute("ALTER TABLE orders ADD COLUMN proof_token TEXT")
+        if "reply_msg_id" not in columns:
+            await self.c.execute("ALTER TABLE orders ADD COLUMN reply_msg_id INTEGER")
+        # Один ответ селлера — один ручной ордер на конкретное сообщение.
+        await self.c.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_manual_reply "
+            "ON orders(chat_id, reply_msg_id) WHERE reply_msg_id IS NOT NULL")
         await self.c.commit()
 
     async def close(self):
@@ -158,18 +164,26 @@ class DB:
             await self.c.rollback()
             raise
 
-    async def create_manual_order(self, chat_id: int, buyer_id: int, seller_id: int, amount: float) -> int:
-        """Создаёт ордер по ответу селлера на любое сообщение покупателя."""
+    async def create_manual_order(
+        self, chat_id: int, buyer_id: int, seller_id: int, amount: float,
+        reply_msg_id: int | None = None
+    ) -> int | None:
+        """Создаёт один ручной ордер на исходное сообщение покупателя."""
         now = int(time.time())
         try:
             await self.c.execute("BEGIN IMMEDIATE")
             cur = await self.c.execute(
-                "INSERT INTO orders(chat_id,offer_id,buyer_id,seller_id,amount,closed_at) "
-                "VALUES(?,NULL,?,?,?,?)",
-                (chat_id, buyer_id, seller_id, round(float(amount), 4), now))
+                "INSERT INTO orders(chat_id,offer_id,buyer_id,seller_id,amount,closed_at,reply_msg_id) "
+                "VALUES(?,NULL,?,?,?,?,?)",
+                (chat_id, buyer_id, seller_id, round(float(amount), 4), now, reply_msg_id))
             oid = cur.lastrowid
             await self.c.commit()
             return oid
+        except aiosqlite.IntegrityError:
+            await self.c.rollback()
+            if reply_msg_id is not None:
+                return None
+            raise
         except Exception:
             await self.c.rollback()
             raise
