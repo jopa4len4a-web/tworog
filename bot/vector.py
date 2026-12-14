@@ -189,6 +189,30 @@ def render_card(title: str, body: str, eyebrow: str = "TWARAGA  /  SYSTEM") -> b
     # Stable Pillow renderer: no cairo/resvg native libraries required on BotHost.
     return _render_pillow(title, body, eyebrow)
 
+async def edit_card(bot, chat_id: int, message_id: int, text: str, reply_markup=None,
+                   title: str = "Информация"):
+    """Updates an existing vector card instead of leaving stale buttons/messages in the chat."""
+    from aiogram.types import BufferedInputFile, InputMediaPhoto
+    try:
+        png = await asyncio.to_thread(render_card, title, text)
+        media = InputMediaPhoto(media=BufferedInputFile(png, "tw_card.png"), caption=text)
+        return await bot.edit_message_media(
+            chat_id=chat_id, message_id=message_id, media=media, reply_markup=reply_markup
+        )
+    except Exception:
+        try:
+            return await bot.edit_message_caption(
+                chat_id=chat_id, message_id=message_id, caption=text, reply_markup=reply_markup
+            )
+        except Exception:
+            try:
+                return await bot.edit_message_text(
+                    chat_id=chat_id, message_id=message_id, text=text, reply_markup=reply_markup
+                )
+            except Exception:
+                return None
+
+
 async def send_card_to(bot, chat_id: int, text: str, reply_markup=None, title: str = "Информация"):
     """Отправить векторную карточку в произвольный чат (например, участнику после проверки proof)."""
     from aiogram.types import BufferedInputFile
