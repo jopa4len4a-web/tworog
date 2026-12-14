@@ -42,17 +42,22 @@ async def main():
     dp = Dispatcher()
     dp["db"] = db
     dp.include_routers(admin.router, private.router, moderation.router, usercmds.router, group.router)
-    await asyncio.to_thread(fonts.ensure)          # шрифт для карточки: найти или скачать
-    if cfg.admin_ids and os.getenv("AUTO_EMOJI", "1") == "1":
-        try:   # бот сам рисует SVG-эмодзи и подключает набор (если ещё не подключён)
-            await emojigen.ensure(bot, cfg.admin_ids[0])
-        except Exception as ex:
-            logging.warning("auto emoji skipped: %s (нажми /start у бота и сделай /genemoji)", ex)
-    task = asyncio.create_task(expire_loop(bot, db))
+    task = None
     try:
+        await asyncio.to_thread(fonts.ensure)      # шрифт для карточки: найти или скачать
+        if cfg.admin_ids and os.getenv("AUTO_EMOJI", "1") == "1":
+            try:   # бот сам рисует SVG-эмодзи и подключает набор (если ещё не подключён)
+                await emojigen.ensure(bot, cfg.admin_ids[0])
+            except Exception as ex:
+                logging.warning("auto emoji skipped: %s (нажми /start у бота и сделай /genemoji)", ex)
+        task = asyncio.create_task(expire_loop(bot, db))
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
-        task.cancel()
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        await bot.session.close()
+        await db.close()
 
 
 if __name__ == "__main__":
