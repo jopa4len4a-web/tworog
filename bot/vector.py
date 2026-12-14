@@ -74,55 +74,75 @@ def _font(size: int, bold: bool = False):
 
 def _render_pillow(title: str, body: str, eyebrow: str) -> bytes:
     width = 1000
-    draw_probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-    eyebrow_font = _font(19, True)
-    title_font = _font(46, True)
+    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    eyebrow_font = _font(17, True)
+    title_font = _font(43, True)
     body_font = _font(27)
-    foot_font = _font(15, True)
+    small_font = _font(17, True)
 
-    title_lines = _wrap(title, title_font, draw_probe, 810)[:2]
-    body_lines = _wrap(body, body_font, draw_probe, 810)[:70]
-    top = 132 + max(1, len(title_lines)) * 60 + 42
-    height = max(500, min(3900, top + len(body_lines) * 40 + 110))
+    title_lines = _wrap(title, title_font, probe, 760)[:2]
+    body_lines = _wrap(body, body_font, probe, 810)[:72]
+    title_height = max(1, len(title_lines)) * 57
+    body_top = 225 + title_height
+    height = max(410, min(3650, body_top + len(body_lines) * 43 + 112))
 
-    im = Image.new("RGB", (width, height), "#11141a")
+    im = Image.new("RGB", (width, height), "#1c1e22")
     px = im.load()
+    top = (74, 79, 87)
+    bottom = (28, 30, 34)
     for y in range(height):
-        ty = y / max(1, height)
+        t = y / max(1, height - 1)
+        base = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
         for x in range(width):
-            tx = x / width
-            glow = max(0.0, 1.0 - (((x - 850) / 650) ** 2 + ((y - 40) / 700) ** 2) ** 0.5)
-            mix = tx * .42 + ty * .28
-            px[x, y] = (
-                int(16 + 10 * mix + 10 * glow),
-                int(19 + 12 * mix + 13 * glow),
-                int(25 + 15 * mix + 17 * glow),
-            )
+            glow = max(0.0, 1.0 - (((x - 120) / 760) ** 2 + ((y - 5) / 420) ** 2) ** 0.5)
+            px[x, y] = tuple(min(255, int(base[i] + (20 if i == 0 else 22 if i == 1 else 24) * glow))
+                             for i in range(3))
 
-    draw = ImageDraw.Draw(im)
-    draw.rounded_rectangle((26, 26, 974, height - 26), radius=38,
-                           fill=(30, 35, 44), outline=(115, 128, 148), width=2)
-    draw.line((66, 28, 934, 28), fill=(190, 199, 213), width=2)
-    draw.text((92, 72), eyebrow, font=eyebrow_font, fill=(166, 175, 189))
+    d = ImageDraw.Draw(im)
+    # Основная металлическая пластина — та же геометрия, что у иконок проекта.
+    d.rounded_rectangle((24, 24, 976, height - 24), radius=34,
+                        fill=(35, 38, 43), outline=(122, 128, 138), width=3)
+    d.rounded_rectangle((31, 31, 969, height - 31), radius=29,
+                        outline=(13, 15, 18), width=2)
+    d.arc((43, 34, 957, 220), 198, 342, fill=(112, 119, 130), width=2)
+    d.line((62, 34, 938, 34), fill=(147, 153, 163), width=2)
 
-    y = 132
+    # Рельефная эмблема слева в шапке.
+    d.rounded_rectangle((62, 62, 158, 158), radius=23,
+                        fill=(28, 30, 34), outline=(122, 128, 138), width=3)
+    d.line((76, 77, 144, 77), fill=(91, 97, 107), width=2)
+    d.rounded_rectangle((88, 91, 132, 137), radius=7,
+                        outline=(228, 232, 237), width=4)
+    d.line((99, 105, 122, 105), fill=(228, 232, 237), width=3)
+    d.line((99, 115, 122, 115), fill=(228, 232, 237), width=3)
+    d.line((99, 125, 116, 125), fill=(228, 232, 237), width=3)
+
+    d.text((184, 75), eyebrow.upper(), font=eyebrow_font, fill=(173, 180, 190))
+    y = 105
     for line in title_lines:
-        draw.text((92, y), line, font=title_font, fill=(244, 246, 249))
-        y += 60
-    y += 20
-    draw.line((92, y, 908, y), fill=(66, 74, 88), width=2)
-    y += 34
+        d.text((184, y), line, font=title_font, fill=(239, 242, 246),
+               stroke_width=0)
+        y += 57
 
-    for line in body_lines:
-        if line:
-            draw.text((94, y), line, font=body_font, fill=(212, 218, 227))
-        else:
-            draw.line((92, y + 8, 908, y + 8), fill=(55, 62, 74), width=1)
-        y += 40
+    divider_y = max(188, 105 + title_height + 24)
+    d.line((62, divider_y, 938, divider_y), fill=(94, 101, 112), width=2)
+    d.line((62, divider_y + 2, 938, divider_y + 2), fill=(22, 24, 28), width=1)
 
-    footer_y = height - 72
-    draw.text((92, footer_y), "TWARAGA  ·  ORDER SYSTEM", font=foot_font, fill=(129, 139, 154))
-    draw.text((908, footer_y), "VECTOR EDITION", font=foot_font, fill=(129, 139, 154), anchor="ra")
+    y = divider_y + 34
+    for index, line in enumerate(body_lines):
+        if not line:
+            d.line((82, y + 9, 918, y + 9), fill=(65, 70, 78), width=1)
+            y += 24
+            continue
+        d.text((86, y), line, font=body_font, fill=(222, 226, 232))
+        y += 43
+
+    # Нижняя кромка с небольшим бликом, без декоративной подписи-шума.
+    footer_y = height - 66
+    d.line((62, footer_y - 19, 938, footer_y - 19), fill=(77, 83, 93), width=1)
+    d.text((82, footer_y), "TWARAGA", font=small_font, fill=(153, 160, 170))
+    d.text((918, footer_y), "ORDERS", font=small_font, fill=(153, 160, 170), anchor="ra")
+
     out = BytesIO()
     im.save(out, "PNG", optimize=True)
     return out.getvalue()
