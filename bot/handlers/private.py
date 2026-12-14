@@ -57,11 +57,30 @@ async def proof(m: Message, bot: Bot, db: DB):
         InlineKeyboardButton(text="❌ Отклонить", callback_data=f"pf:no:{oid}:{proof_token}")]])
     cap_admin = (f"{e('photo')} <b>Proof · ордер #{oid}</b>\n"
                  f"Покупатель: {name_of(buyer)}\nСеллер: {handle(seller)}\nСумма: <b>{money(order['amount'])}</b>")
-    for target in ([cfg.proof_chat_id] if cfg.proof_chat_id else cfg.admin_ids):
+    targets = [cfg.proof_chat_id] if cfg.proof_chat_id else list(cfg.admin_ids)
+    delivered = False
+    for target in targets:
         try:
             await bot.send_photo(target, file_id, caption=cap_admin, reply_markup=kb)
+            delivered = True
         except Exception:
-            pass
+            continue
+
+    # Если отдельный чат проверки недоступен, пробуем личку администраторов.
+    if not delivered and cfg.proof_chat_id:
+        for target in cfg.admin_ids:
+            try:
+                await bot.send_photo(target, file_id, caption=cap_admin, reply_markup=kb)
+                delivered = True
+            except Exception:
+                continue
+
+    if not delivered:
+        # Снимаем «ожидает проверки», чтобы селлер мог повторить отправку после восстановления связи.
+        await db.set_verified(oid, proof_token, False)
+        return await answer_card(m, f"{e('cross')} Не получилось передать proof на проверку. "
+                                    "Попробуй отправить фото ещё раз позже.")
+
     pending.pop(m.from_user.id, None)
     await answer_card(m, f"{e('check')} Proof отправлен на проверку. Спасибо!")
 
