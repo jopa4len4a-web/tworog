@@ -12,22 +12,38 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CACHE = ROOT / "assets" / "fonts" / "PTSans-Bold.ttf"
 URL = ("https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/"
        "ofl/ptsans/PT_Sans-Web-Bold.ttf")
-CANDIDATES = [
-    CACHE,
-    ROOT / "assets" / "fonts" / "Bold.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-    "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
-    "/usr/share/fonts/opentype/noto/NotoSans-Bold.ttf",
-    "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
-    "C:/Windows/Fonts/segoeuib.ttf",
-    "C:/Windows/Fonts/arialbd.ttf",
-    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-    "/Library/Fonts/Arial Bold.ttf",
-]
-_found: str | None = None
+CANDIDATES = {
+    True: [
+        CACHE,
+        ROOT / "assets" / "fonts" / "Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+        "C:/Windows/Fonts/segoeuib.ttf",
+        "C:/Windows/Fonts/arialbd.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "/Library/Fonts/Arial Bold.ttf",
+    ],
+    False: [
+        ROOT / "assets" / "fonts" / "PTSans-Regular.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+        "C:/Windows/Fonts/segoeui.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/Library/Fonts/Arial.ttf",
+    ],
+}
+_found: dict[bool, str] = {}
 
 
 def has_cyrillic(path) -> bool:
@@ -45,42 +61,45 @@ def has_cyrillic(path) -> bool:
         return False
 
 
-def _system_via_fc() -> str | None:
+def _system_via_fc(bold: bool) -> str | None:
     if not shutil.which("fc-match"):
         return None
     try:
-        out = subprocess.run(["fc-match", "-f", "%{file}", "sans:bold:lang=ru"], capture_output=True,
-                             text=True, timeout=5).stdout.strip()
+        weight = "bold" if bold else "regular"
+        out = subprocess.run(
+            ["fc-match", "-f", "%{file}", f"sans:{weight}:lang=ru"],
+            capture_output=True, text=True, timeout=5
+        ).stdout.strip()
         return out or None
     except Exception:
         return None
 
 
-def ensure() -> str | None:
-    """Путь к подходящему шрифту (ищет, при необходимости скачивает). None — шрифта нет."""
-    global _found
-    if _found:
-        return _found
-    paths = [*CANDIDATES, _system_via_fc()]
-    for p in paths:
-        if p and pathlib.Path(p).exists() and has_cyrillic(p):
-            _found = str(p)
-            return _found
-    try:
-        CACHE.parent.mkdir(parents=True, exist_ok=True)
-        log.info("Скачиваю шрифт для карточки профиля…")
-        with urllib.request.urlopen(URL, timeout=30) as r:
-            CACHE.write_bytes(r.read())
-        if has_cyrillic(CACHE):
-            _found = str(CACHE)
-            return _found
-    except Exception as ex:
-        log.warning("Не удалось скачать шрифт: %s", ex)
+def ensure(bold: bool = True) -> str | None:
+    """Return a font path that has real Cyrillic glyphs, never a tofu-only fallback."""
+    if bold in _found:
+        return _found[bold]
+    paths = [*CANDIDATES[bold], _system_via_fc(bold)]
+    for path in paths:
+        if path and pathlib.Path(path).is_file() and has_cyrillic(path):
+            _found[bold] = str(path)
+            return _found[bold]
+    if bold:
+        try:
+            CACHE.parent.mkdir(parents=True, exist_ok=True)
+            log.info("Скачиваю PT Sans Bold для заголовков…")
+            with urllib.request.urlopen(URL, timeout=30) as response:
+                CACHE.write_bytes(response.read())
+            if has_cyrillic(CACHE):
+                _found[bold] = str(CACHE)
+                return _found[bold]
+        except Exception as ex:
+            log.warning("Не удалось скачать шрифт: %s", ex)
     return None
 
 
-def load(size: int):
-    path = ensure()
+def load(size: int, bold: bool = True):
+    path = ensure(bold)
     if not path:
         raise RuntimeError("нет шрифта с кириллицей")
     return ImageFont.truetype(path, size)
