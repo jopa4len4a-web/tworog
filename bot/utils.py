@@ -85,8 +85,35 @@ def parse_offer(text: str, max_pos: int = 5) -> list[tuple[float | None, float, 
         rest = KW.sub(" ", rest)
         rest = re.sub(r"(?<!\w)до(?!\w)", " ", rest, flags=re.I)
         rest = PAY_WORDS.sub(" ", rest)
-        out.append((lo, hi, " ".join(rest.split())))
+        # Payment note is deliberately short: offers are displayed in compact
+        # group messages and should never crowd out the amount or timer.
+        out.append((lo, hi, " ".join(rest.split())[:80]))
     return out[:max_pos]
+
+
+def paginate_text_blocks(blocks: list[str], max_units: int = 3500,
+                         max_lines: int = 48) -> list[list[str]]:
+    """Split preformatted blocks under Telegram's message length and line budgets."""
+    pages: list[list[str]] = []
+    current: list[str] = []
+    units = 0
+    lines = 0
+
+    for block in blocks:
+        block_units = len(block.encode("utf-16-le")) // 2
+        block_lines = len(block.splitlines()) + 1
+        if block_units > max_units:
+            raise ValueError("A single formatted block exceeds the Telegram message budget")
+        if current and (units + block_units + 2 > max_units or lines + block_lines > max_lines):
+            pages.append(current)
+            current, units, lines = [], 0, 0
+        current.append(block)
+        units += block_units + 2
+        lines += block_lines
+
+    if current:
+        pages.append(current)
+    return pages
 
 
 def norm_positions(raw) -> list[tuple[float | None, float, str]]:
