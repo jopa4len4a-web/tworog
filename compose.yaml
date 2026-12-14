@@ -12,5 +12,18 @@ services:
       - bot-data:/app/data
     stop_grace_period: 30s
 
+  backup:
+    build: .
+    container_name: tworog-orders-backup
+    init: true
+    restart: unless-stopped
+    environment:
+      DB_PATH: /app/data/bot.db
+      BACKUP_KEEP: "14"
+      BACKUP_INTERVAL_SECONDS: "86400"
+    volumes:
+      - bot-data:/app/data
+    command: ["python", "scripts/backup_loop.py"]
+
 volumes:
   bot-data:
