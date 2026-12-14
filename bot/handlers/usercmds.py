@@ -66,7 +66,7 @@ async def cmd_profile(m: Message, bot: Bot, db: DB):
             best=st["b_max"], days=st["days"], avatar=await avatar_of(bot, row["user_id"]),
             next_name=rank[1], progress=rank[2])
     except Exception:                                   # нет шрифта/Pillow — отвечаем хотя бы текстом
-        return await m.reply(caption)
+        return await send_card(m, caption)
     await m.reply_photo(BufferedInputFile(png, "profile.png"), caption=caption)
 
 
@@ -75,7 +75,7 @@ async def cmd_status(m: Message, db: DB):
     await reg(db, m.from_user)
     row = await db.get_user(m.from_user.id)
     st = await db.user_stats(m.from_user.id)
-    await m.reply(status_text(st, rank_for(st["b_max"], st["b_sum"], row["rank_override"])))
+    await send_card(m, status_text(st, rank_for(st["b_max"], st["b_sum"], row["rank_override"])))
 
 
 @router.message(F.text.regexp(P_STATS))
@@ -83,7 +83,7 @@ async def cmd_stats(m: Message, db: DB):
     blocks = [(title, await db.chat_stats(m.chat.id, period_since(key))) for key, title in PERIODS[:3]]
     blocks.append(("Всё время", await db.chat_stats(m.chat.id, 0)))
     open_n = len(await db.open_offers(m.chat.id))
-    await m.reply(stats_text(blocks, open_n))
+    await send_card(m, stats_text(blocks, open_n))
 
 
 def period_kb(active: str, role: str):
@@ -99,7 +99,7 @@ def period_kb(active: str, role: str):
 @router.message(F.text.regexp(P_TOP))
 async def cmd_top(m: Message, db: DB):
     rows = await db.top(m.chat.id, period_since("week"), "buyer")
-    await m.reply(top_text(rows, "week", "buyer"), reply_markup=period_kb("week", "buyer"))
+    await send_card(m, top_text(rows, "week", "buyer"), reply_markup=period_kb("week", "buyer"))
 
 
 @router.callback_query(F.data.startswith("top:"))
@@ -115,4 +115,4 @@ async def cb_top(cb: CallbackQuery, db: DB):
 
 @router.message(F.text.regexp(P_HELP))
 async def cmd_help(m: Message):
-    await m.reply(help_text(cfg.offer_ttl_min))
+    await send_card(m, help_text(cfg.offer_ttl_min))
