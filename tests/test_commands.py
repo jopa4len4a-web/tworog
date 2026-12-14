@@ -23,8 +23,8 @@ class CommandCatalogTests(unittest.TestCase):
         self.assertEqual(
             names,
             {
-                "help", "hav", "profile", "status", "top", "stats", "offers", "calc",
-                "ban", "unban", "mute", "unmute", "modlog",
+                "help", "commands", "hav", "profile", "me", "status", "top", "stats",
+                "offers", "balances", "calc", "ban", "unban", "mute", "unmute", "modlog",
             },
         )
 
