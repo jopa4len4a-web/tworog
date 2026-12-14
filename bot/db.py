@@ -141,6 +141,22 @@ class DB:
             await self.c.rollback()
             raise
 
+    async def create_manual_order(self, chat_id: int, buyer_id: int, seller_id: int, amount: float) -> int:
+        """Создаёт ордер по ответу селлера на любое сообщение покупателя."""
+        now = int(time.time())
+        try:
+            await self.c.execute("BEGIN IMMEDIATE")
+            cur = await self.c.execute(
+                "INSERT INTO orders(chat_id,offer_id,buyer_id,seller_id,amount,closed_at) "
+                "VALUES(?,NULL,?,?,?,?)",
+                (chat_id, buyer_id, seller_id, round(float(amount), 4), now))
+            oid = cur.lastrowid
+            await self.c.commit()
+            return oid
+        except Exception:
+            await self.c.rollback()
+            raise
+
     async def get_order(self, oid: int):
         return await self._one("SELECT * FROM orders WHERE id=?", (oid,))
 
