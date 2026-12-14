@@ -209,6 +209,12 @@ async def edit_card(bot, chat_id: int, message_id: int, text: str, reply_markup=
                     chat_id=chat_id, message_id=message_id, text=text, reply_markup=reply_markup
                 )
             except Exception:
+                try:
+                    await bot.edit_message_reply_markup(
+                        chat_id=chat_id, message_id=message_id, reply_markup=None
+                    )
+                except Exception:
+                    pass
                 return None
 
 
