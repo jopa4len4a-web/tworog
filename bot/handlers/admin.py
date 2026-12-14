@@ -88,12 +88,22 @@ async def setrank(m: Message, command: CommandObject, db: DB):
 
 @router.callback_query(F.data.startswith("pf:"))
 async def proof_decision(cb: CallbackQuery, bot: Bot, db: DB):
-    _, act, oid = cb.data.split(":")
-    order = await db.get_order(int(oid))
+    parts = cb.data.split(":")
+    if len(parts) != 4 or parts[1] not in ("ok", "no") or not parts[2].isdigit():
+        return await cb.answer("Кнопка проверки устарела", show_alert=True)
+    _, act, raw_oid, proof_token = parts
+    oid = int(raw_oid)
+    order = await db.get_order(oid)
     if not order:
         return await cb.answer("Нет такого ордера")
     ok = act == "ok"
-    await db.set_verified(order["id"], ok)
+    changed = await db.set_verified(oid, proof_token, ok)
+    if not changed:
+        try:
+            await cb.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        return await cb.answer("Этот proof уже проверен или заменён новым", show_alert=True)
     mark = "✅ Подтверждён" if ok else "❌ Отклонён"
     await cb.message.edit_caption(caption=(cb.message.html_text or "") + f"\n\n<b>{mark}</b> · {cb.from_user.full_name}",
                                   reply_markup=None)
