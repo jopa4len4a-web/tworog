@@ -44,7 +44,7 @@ async def adm_stats(cb: CallbackQuery, db: DB):
               for k, t in [("day", "Сегодня"), ("week", "Неделя"), ("all", "Всё время")]]
     await edit_card(
         cb.bot, cb.message.chat.id, cb.message.message_id,
-        stats_text(blocks, (await db.counts())["open_offers"]), title="Статистика"
+        stats_text(blocks, (await db.counts())["open_offers"])
     )
     await cb.answer()
 
@@ -59,7 +59,7 @@ async def adm_last(cb: CallbackQuery, db: DB):
         f"<b>{money(r['amount'])}</b>{' ✅' if r['verified'] else ''}"
         for r in rows
     ) or "<i>пусто</i>"
-    await edit_card(cb.bot, cb.message.chat.id, cb.message.message_id, t, title="Последние ордера")
+    await edit_card(cb.bot, cb.message.chat.id, cb.message.message_id, t)
     await cb.answer()
 
 
