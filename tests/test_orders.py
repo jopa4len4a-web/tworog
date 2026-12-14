@@ -50,6 +50,27 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["seller_id"], 202)
 
+    async def test_new_hav_supersedes_only_same_buyers_active_havs(self):
+        old_id = await self.db.create_offer(
+            chat_id=-100123, buyer_id=101, msg_id=610,
+            positions=[(None, 4500, "")], ttl_min=30
+        )
+        other_buyer_id = await self.db.create_offer(
+            chat_id=-100123, buyer_id=102, msg_id=611,
+            positions=[(None, 3500, "")], ttl_min=30
+        )
+        other_chat_id = await self.db.create_offer(
+            chat_id=-100999, buyer_id=101, msg_id=612,
+            positions=[(None, 2500, "")], ttl_min=30
+        )
+
+        replaced = await self.db.supersede_offers(-100123, 101)
+        active = await self.db.open_offers(-100123)
+
+        self.assertEqual([row["id"] for row in replaced], [old_id])
+        self.assertEqual([row["id"] for row in active], [other_buyer_id])
+        self.assertEqual((await self.db.offer_by_id(other_chat_id))["status"], "open")
+
     async def test_balances_query_returns_only_active_havs(self):
         active_id = await self.db.create_offer(
             chat_id=-100123, buyer_id=101, msg_id=601,
