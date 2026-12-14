@@ -149,10 +149,13 @@ class DB:
                 await self.c.rollback()
                 raise
 
-    async def set_offer_bot_msg(self, offer_id: int, bot_msg_id: int):
+    async def set_offer_bot_msg(self, offer_id: int, bot_msg_id: int) -> bool:
         async with self._lock:
-            await self.c.execute("UPDATE offers SET bot_msg_id=? WHERE id=?", (bot_msg_id, offer_id))
+            cur = await self.c.execute(
+                "UPDATE offers SET bot_msg_id=? WHERE id=? AND status='open'",
+                (bot_msg_id, offer_id))
             await self.c.commit()
+            return cur.rowcount == 1
 
     async def offer_by_msg(self, chat_id: int, msg_id: int):
         return await self._one(
