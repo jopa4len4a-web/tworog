@@ -304,6 +304,18 @@ class CardRenderTests(unittest.TestCase):
                 self.assertIsNotNone(path)
                 self.assertTrue(has_cyrillic(path))
 
+    def test_blank_artwork_receives_one_fitted_title(self):
+        for template in ("header", "stats", "achievements", "notification", "gift", "giveaway"):
+            with self.subTest(template=template):
+                filename = TEMPLATES[template]
+                with Image.open(PICTURES / filename) as source:
+                    original = source.convert("RGB")
+                rendered = render_picture_card(template, "TWOROG · Тестовая карточка", "")
+                self.assertIsNotNone(rendered)
+                with Image.open(BytesIO(rendered)) as result:
+                    self.assertEqual(result.size, original.size)
+                    self.assertIsNotNone(ImageChops.difference(original, result).getbbox())
+
     def test_blank_header_gets_one_dynamic_title(self):
         with Image.open(PICTURES / TEMPLATES["header"]) as source:
             original = source.convert("RGB")
@@ -323,9 +335,7 @@ class CardRenderTests(unittest.TestCase):
         self.assertEqual(choose_template("Ошибка"), "error")
 
     def test_finished_templates_are_not_overprinted_with_duplicate_titles(self):
-        for template in ("order", "success", "error", "empty", "rank_up",
-                         "loading", "achievements", "notification", "gift",
-                         "giveaway", "stats"):
+        for template in ("order", "success", "error", "empty", "rank_up", "loading"):
             with self.subTest(template=template):
                 filename = TEMPLATES[template]
                 with Image.open(PICTURES / filename) as source:
