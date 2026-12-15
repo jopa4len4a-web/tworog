@@ -140,7 +140,7 @@ def _draw_title_block(draw, title: str, *, center_x: int, center_y: int,
                       max_width: int, preferred: int, minimum: int,
                       line_gap: int, fill=(247, 248, 251, 255)):
     """Fit one or two title lines to the artwork instead of clipping long headings."""
-    lines = _wrap(draw, title, fonts.load(preferred, bold=True), max_width)
+    lines = _wrap(draw, title, fonts.load(preferred, bold=True, weight=750), max_width)
     if len(lines) > 2:
         # Keep the title concise on the artwork; the full text remains in Telegram.
         lines = [lines[0], " ".join(lines[1:])]
@@ -148,7 +148,7 @@ def _draw_title_block(draw, title: str, *, center_x: int, center_y: int,
     if not lines:
         return
     fitted = [
-        (line, _fit_text_font(draw, line, preferred, minimum, max_width, True))
+        (line, _fit_text_font(draw, line, preferred, minimum, max_width, True, 750))
         for line in lines
     ]
     total_height = len(fitted) * line_gap
