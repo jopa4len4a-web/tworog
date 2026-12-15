@@ -272,13 +272,13 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
     parts = raw_name.split()
     first_name = parts[0] if parts else "Участник"
     surname = " ".join(parts[1:])
-    name_x, name_width = 710, 590
+    name_x, name_width = 740, 530
 
     if surname:
         centered(name_x, 252, first_name,
-                 fitted(first_name, 54, 28, name_width, True), max_width=name_width)
+                 fitted(first_name, 58, 30, name_width, True), max_width=name_width)
         centered(name_x, 318, surname,
-                 fitted(surname, 44, 24, name_width, True),
+                 fitted(surname, 47, 26, name_width, True),
                  (222, 227, 235, 255), max_width=name_width)
         username_y = 390
     else:
@@ -288,13 +288,13 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
 
     username_line = "@" + username.lstrip("@") if username else f"ID {user_id}"
     centered(name_x, username_y, username_line,
-             fitted(username_line, 28, 19, name_width, False),
+             fitted(username_line, 30, 20, name_width, False),
              (177, 187, 200, 255), max_width=name_width)
 
     # Rank name sits in the long, empty centre plate.
     rank_text = rank or "Без ранга"
     centered(540, 655, rank_text,
-             fitted(rank_text, 48, 27, 780, True), max_width=780)
+             fitted(rank_text, 50, 28, 780, True), max_width=780)
 
     # The clean artwork has empty statistic windows; add labels as well as values.
     metrics = (
@@ -303,9 +303,9 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
         (878, "ЛУЧШАЯ СДЕЛКА", f"{fmt(best)} {currency}"),
     )
     for x, label, value in metrics:
-        centered(x, 808, label, fitted(label, 19, 14, 260, True),
+        centered(x, 808, label, fitted(label, 23, 16, 260, True),
                  (165, 174, 188, 255), max_width=260)
-        centered(x, 861, value, fitted(value, 39, 22, 270, True),
+        centered(x, 861, value, fitted(value, 42, 24, 270, True),
                  (247, 248, 251, 255), max_width=270)
 
     # Progress track and caption are kept inside the lower long metal plate.
@@ -321,7 +321,7 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
         if next_name else "100%  ·  Максимальный ранг"
     )
     centered(540, 1034, progress_label,
-             fitted(progress_label, 24, 16, 850, False),
+             fitted(progress_label, 26, 17, 850, False),
              (225, 229, 236, 255), max_width=850)
 
     # Activity progress uses the configured threshold, not a hard-coded seven days.
@@ -329,7 +329,7 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
     active_days = max(0, min(required_days, int(days)))
     centered(
         540, 1112, f"АКТИВНОСТЬ  ·  {active_days} ИЗ {required_days} ДНЕЙ",
-        fitted("АКТИВНОСТЬ  ·  0 ИЗ 3 ДНЕЙ", 20, 15, 650, True),
+        fitted("АКТИВНОСТЬ  ·  0 ИЗ 3 ДНЕЙ", 22, 16, 650, True),
         (180, 188, 201, 255), max_width=650,
     )
     dot_centers = (375, 430, 485, 540, 595, 650, 705)
