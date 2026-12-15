@@ -13,6 +13,12 @@ class PremiumCardRenderTests(unittest.TestCase):
             self.assertEqual(image.size, (1080, 560))
             self.assertEqual(image.format, "PNG")
 
+    def test_heading_handles_a_long_two_line_russian_title(self):
+        payload = render_heading("ПОДТВЕРЖДЕНИЕ И ЗАВЕРШЕНИЕ СДЕЛКИ")
+        with Image.open(io.BytesIO(payload)) as image:
+            self.assertEqual(image.size, (1080, 560))
+            self.assertEqual(image.mode, "RGB")
+
     def test_profile_is_4_by_5_and_handles_missing_activity_values(self):
         payload = render_profile(
             user_id=123456,
