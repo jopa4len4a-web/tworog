@@ -121,8 +121,23 @@ def ensure(bold: bool = True) -> str | None:
     return None
 
 
-def load(size: int, bold: bool = True):
-    path = ensure(bold)
+def load(size: int, bold: bool = True, weight: int | str | None = None):
+    """Load a Cyrillic font at a deliberate typographic weight.
+
+    Variable Manrope gets its real 400–800 axis value. Static fallback fonts
+    retain the old regular/bold selection, so existing callers stay compatible.
+    """
+    weights = {
+        "regular": 400, "book": 400, "normal": 400,
+        "medium": 500, "semibold": 600, "semi-bold": 600,
+        "bold": 700, "extrabold": 800, "extra-bold": 800,
+    }
+    if isinstance(weight, str):
+        weight = weights.get(weight.casefold().replace(" ", ""), 700 if bold else 400)
+    if weight is None:
+        weight = 700 if bold else 400
+    weight = max(400, min(800, int(weight)))
+    path = ensure(weight >= 650)
     if not path:
         raise RuntimeError("нет шрифта с кириллицей")
     font = ImageFont.truetype(path, size)
@@ -132,8 +147,7 @@ def load(size: int, bold: bool = True):
             values = []
             for axis in axes:
                 name = str(axis.get("name", "")).casefold()
-                values.append(750 if "weight" in name and bold else
-                              400 if "weight" in name else axis.get("default", 0))
+                values.append(weight if "weight" in name else axis.get("default", 0))
             font.set_variation_by_axes(values)
         except (AttributeError, OSError, ValueError):
             pass
