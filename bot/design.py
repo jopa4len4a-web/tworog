@@ -228,97 +228,164 @@ class Canvas:
         return out.getvalue()
 
 
-# ============================================================ баннер-заголовок
-def _wrap(c: Canvas, title: str, size: int, maxw: int):
-    words, lines, line = title.split(), [], ""
-    for wd in words:
-        cand = f"{line} {wd}".strip()
-        if line and c.text_w(cand, size) > maxw:
-            lines.append(line)
-            line = wd
-        else:
-            line = cand
-    if line:
-        lines.append(line)
-    if len(lines) > 2:
-        lines = [lines[0], " ".join(lines[1:])]
-    out = []
-    for ln in lines[:2]:
-        while c.text_w(ln, size) > maxw and len(ln) > 3:
-            ln = ln[:-2].rstrip() + "…"
-        out.append(ln)
-    return out
+def _grain(c: Canvas, strength: float = 0.035, seed: int = 23):
+    """Fine photographic grain, generated small and enlarged to keep rendering cheap."""
+    import random
+    random.seed(seed)
+    small = Image.effect_noise((max(1, c.w // 3), max(1, c.h // 3)), 24)
+    noise = small.resize(c.im.size, Image.Resampling.BILINEAR).convert("RGB")
+    base = c.im.convert("RGB")
+    c.im = Image.blend(base, noise, strength).convert("RGBA")
+
+
+def _metal_text(c: Canvas, center_x: float, baseline_y: float, value: str,
+                size: int, weight: int = 800, max_width: float | None = None):
+    """Raised brushed-chrome lettering: extrusion, bevel edge and a cool silver face."""
+    value = str(value or "")
+    if not value:
+        return
+    if max_width:
+        value, size = c.fit(value, size, max_width, min_size=max(22, int(size * .56)), weight=weight)
+    font = c.font(size, True, weight)
+    probe = ImageDraw.Draw(c.im)
+    bbox = probe.textbbox((0, 0), value, font=font, anchor="ls")
+    pad = c.s(9)
+    w = max(1, bbox[2] - bbox[0] + pad * 2)
+    h = max(1, bbox[3] - bbox[1] + pad * 2)
+    mask = Image.new("L", (w, h), 0)
+    md = ImageDraw.Draw(mask)
+    md.text((pad - bbox[0], pad - bbox[1]), value, font=font, fill=255, anchor="ls")
+    x = c.s(center_x) - w // 2
+    y = c.s(baseline_y) + bbox[1] - pad
+    # Dark extrusion gives the letters a real machined edge instead of a flat bold fill.
+    extruded = Image.new("L", (w, h), 0)
+    extruded.paste(mask, (0, c.s(5)))
+    shadow = Image.new("RGBA", (w, h), (4, 6, 10, 0))
+    shadow.putalpha(extruded.point(lambda p: int(p * .78)))
+    c._put(shadow, x + c.s(1), y + c.s(2))
+    face = _vgrad(w, h, (255, 255, 255), (112, 124, 143)).convert("RGBA")
+    face.putalpha(mask)
+    # A narrow upper highlight and darker lower bevel create a polished metal read.
+    highlight = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+    hi_alpha = ImageChops.multiply(mask, _alpha_ramp(w, h, 125, 0, 0.0, .42))
+    highlight.putalpha(hi_alpha)
+    face.alpha_composite(highlight)
+    edge = Image.new("RGBA", (w, h), (29, 36, 47, 0))
+    edge_alpha = ImageChops.multiply(mask, _alpha_ramp(w, h, 0, 72, .58, 1.0))
+    edge.putalpha(edge_alpha)
+    face.alpha_composite(edge)
+    c._put(face, x, y)
+
+
+def _frame_details(c: Canvas, inset: int = 48):
+    """Sparse engraved corner marks and an inset hairline."""
+    d = ImageDraw.Draw(c.im)
+    x1, y1, x2, y2 = inset, inset, c.w - inset, c.h - inset
+    col = (169, 181, 199, 52)
+    for x, y, sx, sy in ((x1, y1, 1, 1), (x2, y1, -1, 1),
+                         (x1, y2, 1, -1), (x2, y2, -1, -1)):
+        d.line((c.s(x), c.s(y), c.s(x + sx * 34), c.s(y)), fill=col, width=c.s(2))
+        d.line((c.s(x), c.s(y), c.s(x), c.s(y + sy * 34)), fill=col, width=c.s(2))
+    d.rounded_rectangle(c._box((inset, inset, c.w-inset, c.h-inset)),
+                        radius=c.s(24), outline=(151, 163, 181, 28), width=c.s(1))
+
+
+def _orbit(c: Canvas, cx: int, cy: int, radius: int):
+    """C4D-inspired concentric machined rings with restrained specular accents."""
+    d = ImageDraw.Draw(c.im)
+    for r, color, width in (
+        (radius, (196, 207, 222, 125), 3),
+        (radius-9, (53, 63, 78, 230), 4),
+        (radius-15, (133, 147, 167, 75), 1),
+        (radius-26, (124, 139, 160, 38), 1),
+    ):
+        d.ellipse((c.s(cx-r), c.s(cy-r), c.s(cx+r), c.s(cy+r)),
+                  outline=color, width=c.s(width))
+    d.arc(c._box((cx-radius-8, cy-radius-8, cx+radius+8, cy+radius+8)),
+          205, 320, fill=(244, 247, 252, 185), width=c.s(3))
+    d.arc(c._box((cx-radius-8, cy-radius-8, cx+radius+8, cy+radius+8)),
+          25, 145, fill=(82, 96, 117, 150), width=c.s(2))
+    for angle in range(0, 360, 15):
+        a = math.radians(angle)
+        r0, r1 = radius-20, radius-12
+        d.line((c.s(cx+math.cos(a)*r0), c.s(cy+math.sin(a)*r0),
+                c.s(cx+math.cos(a)*r1), c.s(cy+math.sin(a)*r1)),
+               fill=(181, 193, 211, 74), width=c.s(1))
 
 
 def render_heading(title: str, eyebrow: str = "TWOROG  /  ORDER DESK") -> bytes:
-    """Centered editorial heading: clear display title, restrained kicker and generous spacing."""
+    """Premium 1080×560 title plate: cinematic graphite, machined chrome and display type."""
     W, H = 1080, 560
     title = title or "TWOROG"
-    c = Canvas(W, H, (17, 20, 26), (6, 8, 12))
-    c.glow((220, -190, 860, 420), (105, 127, 157), 42, 125)
-    c.slab((24, 22, 1056, 538), 42, top=(78, 87, 103), bottom=(19, 23, 31), depth=1.05)
-    c.well((43, 41, 1037, 519), 30, top=(12, 15, 21), bottom=(23, 28, 37))
+    c = Canvas(W, H, (17, 19, 24), (4, 6, 10))
+    c.glow((-180, -120, 520, 520), (104, 119, 145), 42, 155)
+    c.glow((520, 40, 1180, 660), (68, 84, 111), 28, 150)
+    c.slab((18, 18, 1062, 542), 38, top=(100, 108, 122), bottom=(17, 20, 27), depth=1.15)
+    c.well((34, 34, 1046, 526), 27, top=(8, 10, 14), bottom=(17, 21, 29))
+    _grain(c, .045, 31)
+    _frame_details(c, 52)
     d = ImageDraw.Draw(c.im)
-    # Subtle centered technical grid; kept quiet so the type stays dominant.
-    for x in range(75, 1030, 48):
-        d.line((c.s(x), c.s(58), c.s(x), c.s(502)), fill=(105, 120, 143, 12), width=c.s(1))
-    for y in range(78, 510, 48):
-        d.line((c.s(58), c.s(y), c.s(1022), c.s(y)), fill=(105, 120, 143, 10), width=c.s(1))
-    # Compact monogram anchors the composition without competing with the heading.
-    cx, cy = 540, 132
-    c.glow((cx-86, cy-86, cx+86, cy+86), (177, 194, 219), 34, 30)
-    c.circle_slab(cx, cy, 132, top=(173, 185, 202), bottom=(43, 52, 66), depth=.9)
-    c.circle_well(cx, cy, 112, top=(10, 13, 19), bottom=(30, 38, 50), depth=1.0)
-    c.text((cx, cy-3), "TW", 43, fill=(241, 244, 249), anchor="m", weight=800)
-    c.text((cx, 212), eyebrow.upper(), 14, fill=(153, 170, 193),
-           anchor="m", spacing=2.2, bold=False, weight=600)
-    lines = _wrap(c, title, 76, 850)
-    size = 74 if len(lines) == 1 else 58
-    total_h = len(lines) * size + (len(lines)-1) * 8
-    base = 320 - total_h / 2 + size
-    for line in lines:
-        fitted, fs = c.fit(line, size, 850, min_size=42, weight=800)
-        c.text((540, base), fitted, fs, fill=(247, 248, 251),
-               anchor="m", shadow=(5, 7, 11), weight=800)
-        base += fs + 8
-    c.slab((465, 390 if len(lines) == 1 else 405, 615, 397 if len(lines) == 1 else 412),
-           4, top=(226, 232, 241), bottom=(112, 132, 159), shadow=False, gloss=.2)
-    c.text((540, 455), "TRUST  •  DEALS  •  REPUTATION", 14,
-           fill=(139, 151, 169), anchor="m", bold=False, spacing=2.0, weight=500)
-    c.text((540, 493), "PRIVATE ORDER SYSTEM  /  TWOROG", 10,
-           fill=(103, 116, 136), anchor="m", bold=False, spacing=1.8)
-    return c.png()
+
+    # Left-side dimensional TW medallion, built as stacked metal rings.
+    mx, my = 245, 280
+    c.glow((mx-190, my-190, mx+190, my+190), (167, 185, 211), 58, 52)
+    _orbit(c, mx, my, 151)
+    c.circle_slab(mx, my, 242, top=(225, 231, 240), bottom=(48, 57, 72), depth=1.3)
+    c.circle_well(mx, my, 214, top=(7, 9, 14), bottom=(30, 38, 51), depth=1.15)
+    _metal_text(c, mx, my+24, "TW", 94, 800, 190)
+    d.arc(c._box((mx-98, my-98, mx+98, my+98)), 205, 335,
+          fill=(212, 222, 237, 135), width=c.s(2))
+    c.text((mx, 443), "PRIVATE / VERIFIED", 11, fill=(135, 151, 175),
+           anchor="m", spacing=2.0, bold=False, weight=600)
+
+    # Right editorial block: large chrome title, compact kicker and disciplined footer.
+    xmid = 690
+    c.text((xmid, 166), eyebrow.upper(), 13, fill=(153, 169, 192),
+           anchor="m", spacing=2.3, bold=False, weight=600)
+    lines = _wrap(c, title, 78, 650)
+    if len(lines) == 1:
+        _metal_text(c, xmid, 300, lines[0], 76, 800, 650)
+        divider_y = 348
+    else:
+        _metal_text(c, xmid, 270, lines[0], 60, 800, 650)
+        _metal_text(c, xmid, 340, lines[1], 60, 800, 650)
+        divider_y = 378
+    c.slab((xmid-74, divider_y, xmid+74, divider_y+5), 3,
+           top=(242, 246, 252), bottom=(113, 132, 158), shadow=False, gloss=.35)
+    c.text((xmid, 433), "TRUST  /  DEALS  /  REPUTATION", 13,
+           fill=(166, 177, 193), anchor="m", bold=False, spacing=1.8, weight=500)
+    c.text((xmid, 476), "TWOROG   •   PRIVATE ORDER SYSTEM", 10,
+           fill=(101, 114, 134), anchor="m", bold=False, spacing=1.7, weight=500)
+    return c.png(1080, 560)
 
 
 def render_profile(*, user_id, name, username, rank, orders, turnover, best, days, frame_days,
                    avatar, next_name, progress, currency, fmt) -> bytes:
-    """Centered 1080×1350 TWOROG profile with a clear display/type hierarchy."""
+    """Premium 1080×1350 profile poster with chrome typography and a restrained 3D material system."""
     W, H = 1080, 1350
-    c = Canvas(W, H, (12, 13, 16), (4, 5, 7))
-    c.glow((150, 20, 930, 700), (126, 139, 158), 30, 135)
-    c.glow((250, 720, 830, 1280), (93, 107, 126), 18, 145)
-    c.slab((18, 18, 1062, 1332), 34, top=(83, 88, 98), bottom=(18, 20, 24), depth=1.1)
-    c.well((34, 34, 1046, 1316), 25, top=(8, 9, 12), bottom=(18, 20, 24))
+    c = Canvas(W, H, (12, 14, 18), (3, 4, 7))
+    c.glow((-170, 60, 620, 780), (107, 121, 146), 36, 155)
+    c.glow((490, 570, 1240, 1330), (73, 88, 113), 24, 170)
+    c.slab((16, 16, 1064, 1334), 38, top=(100, 108, 122), bottom=(15, 18, 24), depth=1.2)
+    c.well((33, 33, 1047, 1317), 27, top=(7, 9, 13), bottom=(15, 18, 24))
+    _grain(c, .04, 47)
+    _frame_details(c, 48)
     d = ImageDraw.Draw(c.im)
-    for x in range(58, 1040, 48):
-        d.line((c.s(x), c.s(52), c.s(x), c.s(1298)), fill=(150, 160, 174, 8), width=c.s(1))
-    for y in range(64, 1300, 48):
-        d.line((c.s(48), c.s(y), c.s(1032), c.s(y)), fill=(150, 160, 174, 7), width=c.s(1))
-    c.waves((40, 42, 1040, 1310), seed=31, color=(176, 184, 197), alpha=16, n=12)
 
-    # Header is centered and intentionally quiet.
-    c.text((540, 83), "TWOROG", 23, fill=(232, 235, 241),
-           anchor="m", spacing=4.0, weight=800)
-    c.text((540, 108), "MEMBER PROFILE", 11, fill=(125, 137, 153),
-           anchor="m", spacing=2.2, bold=False, weight=600)
-    d.line((c.s(270), c.s(128), c.s(810), c.s(128)),
-           fill=(155, 164, 178, 65), width=c.s(1))
+    # Large, quiet brand signature; not a generic header bar.
+    _metal_text(c, 540, 91, "TWOROG", 34, 800, 500)
+    c.text((540, 119), "PRIVATE ORDER SYSTEM   /   MEMBER CARD", 10,
+           fill=(126, 140, 160), anchor="m", spacing=2.0, bold=False, weight=600)
+    d.line((c.s(260), c.s(145), c.s(820), c.s(145)),
+           fill=(168, 181, 199, 65), width=c.s(1))
 
-    # Avatar is the visual anchor; every identity line shares the same center axis.
-    cx, cy, avd = 540, 245, 172
-    c.glow((cx-110, cy-110, cx+110, cy+110), (185, 196, 211), 42, 34)
-    c.circle_slab(cx, cy, 202, top=(226, 231, 239), bottom=(51, 57, 67), depth=1.1)
-    c.circle_well(cx, cy, 184, top=(7, 8, 11), bottom=(31, 34, 40), depth=1.05)
+    # Portrait stage with machined rings, orbit ticks and a soft studio key light.
+    cx, cy, avd = 540, 300, 174
+    c.glow((cx-155, cy-155, cx+155, cy+155), (187, 201, 222), 54, 46)
+    _orbit(c, cx, cy, 128)
+    c.circle_slab(cx, cy, 224, top=(234, 238, 245), bottom=(42, 51, 66), depth=1.3)
+    c.circle_well(cx, cy, 202, top=(6, 8, 12), bottom=(28, 35, 46), depth=1.1)
+
     src = None
     if avatar:
         try:
@@ -330,41 +397,45 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
         except Exception:
             src = None
     if src is None:
-        src = _vgrad(c.s(avd), c.s(avd), (73, 80, 91), (18, 21, 27)).convert("RGBA")
+        src = _vgrad(c.s(avd), c.s(avd), (74, 83, 98), (13, 17, 24)).convert("RGBA")
         ImageDraw.Draw(src).text((c.s(avd)//2, c.s(avd)//2), (name or "?")[:1].upper(),
-                                 font=_font(c.s(92), True), fill=(235, 238, 243), anchor="mm")
+                                 font=_font(c.s(92), True, 800), fill=(238, 242, 248), anchor="mm")
     avatar_mask = Image.new("L", src.size, 0)
     ImageDraw.Draw(avatar_mask).ellipse((0, 0, src.width-1, src.height-1), fill=255)
     src.putalpha(avatar_mask)
     c._put(src, c.s(cx-avd/2), c.s(cy-avd/2))
-    c.circle_slab(cx+62, cy+70, 34, top=(242, 245, 249), bottom=(111, 121, 137), depth=.6)
-    d.ellipse((c.s(cx+53), c.s(cy+61), c.s(cx+71), c.s(cy+79)), fill=(36, 48, 42))
 
-    nm, nsz = c.fit(name or "Участник", 48, 850, min_size=30, weight=800)
-    c.text((540, 365), nm, nsz, fill=(248, 249, 251),
-           anchor="m", shadow=(4, 5, 8), weight=800)
+    # Online marker is a small enamel detail integrated into the portrait rim.
+    c.circle_slab(cx+77, cy+78, 34, top=(242, 246, 250), bottom=(103, 116, 135), depth=.75)
+    d.ellipse((c.s(cx+69), c.s(cy+70), c.s(cx+85), c.s(cy+86)),
+              fill=(108, 170, 132), outline=(28, 47, 38), width=c.s(2))
+
+    nm, nsz = c.fit(name or "Участник", 62, 900, min_size=34, weight=800)
+    _metal_text(c, 540, 520, nm, nsz, 800, 900)
     if username:
-        un, usz = c.fit("@"+username, 25, 780, bold=False, min_size=19, weight=500)
-        c.text((540, 405), un, usz, fill=(165, 173, 185),
+        un, usz = c.fit("@"+username, 24, 780, bold=False, min_size=18, weight=500)
+        c.text((540, 557), un, usz, fill=(172, 182, 198),
                anchor="m", bold=False, weight=500)
-    c.text((540, 440), f"ID  {user_id}", 17, fill=(196, 202, 212),
-           anchor="m", spacing=.8, bold=False, weight=500)
+    c.text((540, 586), f"ID  /  {user_id}", 13, fill=(116, 130, 151),
+           anchor="m", spacing=1.5, bold=False, weight=500)
 
-    # Rank is one strong, centered badge — not a left-aligned label inside a pill.
-    c.slab((300, 466, 780, 548), 22, top=(112, 119, 130), bottom=(32, 36, 43),
-           depth=.85, gloss=.22, rim=(189, 196, 207))
-    c.circle_slab(350, 507, 52, top=(205, 211, 220), bottom=(44, 49, 58), depth=.7)
-    d.polygon([(c.s(350),c.s(486)),(c.s(368),c.s(507)),(c.s(350),c.s(528)),(c.s(332),c.s(507))],
-              fill=(218, 224, 232), outline=(75, 83, 95))
-    rt, rsz = c.fit(rank or "Без ранга", 28, 350, min_size=21, weight=750)
-    c.text((550, 518), rt, rsz, fill=(246, 247, 250), anchor="m", weight=750)
+    # Rank plate: one bespoke metallic tag, not a row of generic UI chips.
+    c.slab((350, 610, 730, 674), 17, top=(129, 139, 155), bottom=(27, 33, 43),
+           depth=.95, gloss=.28, rim=(198, 207, 220))
+    d.line((c.s(380), c.s(642), c.s(430), c.s(642)),
+           fill=(234, 239, 246, 120), width=c.s(2))
+    rt, rsz = c.fit(rank or "Без ранга", 24, 250, min_size=19, weight=750)
+    c.text((555, 651), rt, rsz, fill=(246, 248, 251), anchor="m", weight=750)
+    d.line((c.s(650), c.s(642), c.s(700), c.s(642)),
+           fill=(234, 239, 246, 120), width=c.s(2))
 
-    # Section heading is visually distinct from card labels and body copy.
-    d.line((c.s(110), c.s(600), c.s(310), c.s(600)), fill=(160, 169, 183, 95), width=c.s(1))
-    d.line((c.s(770), c.s(600), c.s(970), c.s(600)), fill=(160, 169, 183, 95), width=c.s(1))
-    c.text((540, 610), "СТАТИСТИКА ПРОФИЛЯ", 25, fill=(239, 242, 247),
-           anchor="m", spacing=1.7, weight=800)
-    gap, left, cellw = 16, 62, (956-32)/3
+    # One wide glass-metal statistics panel with three columns and large numeric display.
+    c.text((540, 728), "01  /  PROFILE STATISTICS", 12, fill=(155, 169, 190),
+           anchor="m", spacing=2.0, bold=False, weight=600)
+    c.slab((58, 758, 1022, 948), 24, top=(72, 79, 91), bottom=(13, 16, 22),
+           depth=1.0, gloss=.12, rim=(139, 151, 169))
+    c.well((72, 772, 1008, 934), 17, top=(9, 12, 17), bottom=(20, 25, 33), depth=.65)
+    gap, left, cellw = 16, 88, (904-32)/3
     cells = [
         ("ОРДЕРА", str(orders)),
         ("ОБОРОТ", fmt(turnover)),
@@ -372,52 +443,51 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
     ]
     for i, (label, value) in enumerate(cells):
         bx = left + i*(cellw+gap)
-        c.slab((bx, 650, bx+cellw, 820), 20,
-               top=(59, 64, 73), bottom=(17, 20, 25), depth=.8,
-               gloss=.14, rim=(130, 139, 153))
-        c.text((bx+cellw/2, 700), label, 14, fill=(170, 179, 192),
-               anchor="m", spacing=1.1, bold=False, weight=650)
-        val, vs = c.fit(value, 43, cellw-30, min_size=24, weight=800)
-        c.text((bx+cellw/2, 778), val, vs, fill=(249, 250, 252),
-               anchor="m", shadow=(5, 6, 9), weight=800)
+        if i:
+            d.line((c.s(bx-8), c.s(797), c.s(bx-8), c.s(908)),
+                   fill=(145, 159, 180, 45), width=c.s(1))
+        c.text((bx+cellw/2, 824), label, 12, fill=(150, 163, 182),
+               anchor="m", spacing=1.3, bold=False, weight=600)
+        val, vs = c.fit(value, 48, cellw-22, min_size=24, weight=800)
+        _metal_text(c, bx+cellw/2, 894, val, vs, 800, cellw-22)
 
-    # Progress module: title, percentage, bar and helper line all centered.
-    c.slab((48, 846, 1032, 1054), 24, top=(47, 51, 59), bottom=(12, 14, 18),
-           depth=.85, gloss=.1, rim=(119, 128, 142))
-    c.text((540, 892), "ПРОГРЕСС РАНГА", 23, fill=(239, 242, 247),
-           anchor="m", spacing=1.5, weight=800)
+    # Progress is presented as a single instrument panel, with a machined fill track.
+    c.text((540, 1002), "02  /  RANK PROGRESS", 12, fill=(155, 169, 190),
+           anchor="m", spacing=2.0, bold=False, weight=600)
+    c.slab((94, 1028, 986, 1160), 22, top=(64, 71, 83), bottom=(12, 15, 21),
+           depth=.9, gloss=.1, rim=(126, 139, 157))
+    c.text((540, 1065), "ПРОГРЕСС РАНГА", 17, fill=(231, 236, 244),
+           anchor="m", spacing=1.5, weight=750)
     p = max(0.0, min(1.0, float(progress))) if next_name else 1.0
-    c.text((540, 935), f"{round(p*100)}%", 29, fill=(244, 246, 250),
+    c.text((540, 1096), f"{round(p*100)}%", 21, fill=(246, 248, 251),
            anchor="m", weight=800)
-    c.well((120, 954, 960, 986), 16, top=(5, 6, 9), bottom=(35, 39, 46), depth=1.0)
-    fw = max(0, (840-8)*p)
-    if fw >= 14:
-        c.slab((124, 958, 124+fw, 982), 11, top=(239, 242, 247), bottom=(125, 136, 152),
-               shadow=False, gloss=.25, rim=(248, 249, 251))
-    nxt = ("До следующего ранга: " + next_name) if next_name else "Максимальный ранг достигнут"
-    nxt, nsz = c.fit(nxt, 20, 880, bold=False, min_size=15, weight=500)
-    c.text((540, 1024), nxt, nsz, fill=(185, 193, 205),
-           anchor="m", bold=False, weight=500)
+    c.well((170, 1110, 910, 1136), 13, top=(4, 6, 9), bottom=(34, 40, 49), depth=1.0)
+    fw = max(0, (740-8)*p)
+    if fw >= 12:
+        c.slab((174, 1114, 174+fw, 1132), 9, top=(250, 252, 255),
+               bottom=(128, 143, 165), shadow=False, gloss=.35, rim=(255, 255, 255))
+    nxt = ("ДО СЛЕДУЮЩЕГО РАНГА  /  " + str(next_name)) if next_name else "МАКСИМАЛЬНЫЙ РАНГ ДОСТИГНУТ"
+    nxt, nsz = c.fit(nxt, 13, 780, bold=False, min_size=11, weight=500)
+    c.text((540, 1150), nxt, nsz, fill=(164, 176, 193),
+           anchor="m", bold=False, spacing=.5, weight=500)
 
-    # Activity strip uses one centered title and evenly spaced indicators.
-    c.slab((245, 1080, 835, 1212), 22, top=(53, 58, 67), bottom=(15, 17, 22),
-           depth=.75, gloss=.1, rim=(122, 131, 145))
-    required_days = max(1, min(7, int(frame_days)))
-    active_days = max(0, min(required_days, int(days)))
-    c.text((540, 1121), "АКТИВНОСТЬ", 18, fill=(232, 236, 243),
-           anchor="m", spacing=1.6, weight=750)
-    c.text((540, 1148), f"{active_days} ИЗ {required_days} ДНЕЙ", 13,
-           fill=(170, 179, 192), anchor="m", spacing=1.1, bold=False, weight=600)
-    for i in range(7):
-        x = 402 + i*46
+    # Activity is a clean seven-day dial, separated from the financial figures.
+    c.text((540, 1205), "03  /  ACTIVITY", 12, fill=(155, 169, 190),
+           anchor="m", spacing=2.0, bold=False, weight=600)
+    required_days = max(1, min(7, int(frame_days or 7)))
+    active_days = max(0, min(required_days, int(days or 0)))
+    c.text((540, 1244), f"{active_days}  /  {required_days} DAYS ACTIVE", 15,
+           fill=(225, 231, 240), anchor="m", spacing=1.0, weight=650)
+    start_x = 540 - (required_days-1)*34
+    for i in range(required_days):
+        x = start_x + i*68
         active = i < active_days
-        c.circle_slab(x, 1184, 15,
-                      top=(226, 232, 240) if active else (75, 80, 89),
-                      bottom=(116, 126, 141) if active else (31, 34, 40),
-                      shadow=False, gloss=.15)
-
-    d.line((c.s(180), c.s(1250), c.s(900), c.s(1250)),
-           fill=(135, 145, 159, 60), width=c.s(1))
-    c.text((540, 1286), "TWOROG  /  PRIVATE ORDER SYSTEM", 12,
-           fill=(135, 145, 159), anchor="m", spacing=1.7, bold=False, weight=500)
+        c.circle_slab(x, 1273, 17,
+                      top=(240, 244, 250) if active else (72, 81, 96),
+                      bottom=(122, 137, 158) if active else (25, 31, 40),
+                      shadow=False, gloss=.24)
+    d.line((c.s(220), c.s(1305), c.s(860), c.s(1305)),
+           fill=(135, 148, 168, 55), width=c.s(1))
+    c.text((540, 1321), "TWOROG  /  TRUST • DEALS • REPUTATION", 10,
+           fill=(111, 125, 146), anchor="m", spacing=1.4, bold=False, weight=500)
     return c.png(1080, 1350)
