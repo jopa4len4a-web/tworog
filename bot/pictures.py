@@ -177,7 +177,11 @@ _CARD_TITLE_LAYOUT = {
 
 
 def render_picture_card(template: str, title: str, body: str = "") -> bytes | None:
-    """Render a template with consistent, adaptive PT Sans typography."""
+    """Return the supplied artwork without printing over text already baked into it.
+
+    The PNG templates (success/error/empty/order/etc.) are finished compositions with
+    their own typography and labels. Only header.png is a blank title plate.
+    """
     filename = TEMPLATES.get(template)
     path = PICTURES / filename if filename else None
     if not path or not path.is_file():
@@ -190,18 +194,15 @@ def render_picture_card(template: str, title: str, body: str = "") -> bytes | No
     except (OSError, ValueError):
         return None
 
-    draw = ImageDraw.Draw(image)
-    heading = plain_text(title) or "TWOROG"
-    center_y, max_width, preferred, minimum, line_gap = _CARD_TITLE_LAYOUT.get(
-        template, _CARD_TITLE_LAYOUT["order"]
-    )
-    _draw_title_block(
-        draw, heading, center_x=size[0] // 2, center_y=center_y,
-        max_width=max_width, preferred=preferred, minimum=minimum,
-        line_gap=line_gap,
-    )
+    if template == "header":
+        draw = ImageDraw.Draw(image)
+        heading = plain_text(title) or "TWOROG"
+        _draw_title_block(
+            draw, heading, center_x=540, center_y=280,
+            max_width=900, preferred=58, minimum=32, line_gap=68,
+        )
 
-    # Long copy and all rich formatting stay in Telegram's native message caption.
+    # All changing details, values and long copy remain in Telegram's native caption.
     import io
     output = io.BytesIO()
     image.convert("RGB").save(output, "PNG", optimize=True)
@@ -210,7 +211,7 @@ def render_picture_card(template: str, title: str, body: str = "") -> bytes | No
 
 def render_profile_template(*, user_id, name, username, rank, orders, turnover, best, days,
                             frame_days, avatar, next_name, progress, currency, fmt) -> bytes | None:
-    """Compose the dynamic profile into the supplied clean 4:5 profile artwork."""
+    """Render live profile data into the clean 1080x1350 profile artwork."""
     path = PICTURES / TEMPLATES["profile"]
     if not path.is_file():
         return None
@@ -223,22 +224,17 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
         return None
 
     draw = ImageDraw.Draw(image)
-    initials_font = fonts.load(88, bold=True)
 
     def fitted(text: str, preferred: int, minimum: int, width: int, bold: bool):
         return _fit_text_font(draw, text, preferred, minimum, width, bold)
 
-    def centered(x: int, y: int, text: str, font, fill=(242, 244, 248, 255),
-                 max_width=900):
-        text = str(text)
-        if draw.textbbox((0, 0), text, font=font)[2] > max_width:
-            text = text.rstrip()
-        draw.text((x, y), text, font=font, fill=fill, anchor="mm",
+    def centered(x: int, y: int, text: str, font, fill=(242, 244, 248, 255)):
+        draw.text((x, y), str(text), font=font, fill=fill, anchor="mm",
                   stroke_width=1, stroke_fill=(0, 0, 0, 225))
 
-    # Crop the Telegram avatar into the metallic circular opening.
-    avatar_size = 330
-    avatar_left, avatar_top = 85, 175
+    # Avatar: fit exactly inside the existing circular metal frame.
+    avatar_size = 342
+    avatar_left, avatar_top = 78, 156
     try:
         if avatar:
             with Image.open(io.BytesIO(avatar)) as source:
@@ -253,8 +249,8 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
             avatar_image = Image.new("RGBA", (avatar_size, avatar_size), (15, 16, 18, 255))
             initials = "".join(part[0] for part in (name or "U").split()[:2]).upper()
             ImageDraw.Draw(avatar_image).text(
-                (avatar_size//2, avatar_size//2), initials, font=initials_font,
-                fill=(224, 228, 235, 255), anchor="mm"
+                (avatar_size//2, avatar_size//2), initials,
+                font=fonts.load(84, bold=True), fill=(224, 228, 235, 255), anchor="mm"
             )
         mask = Image.new("L", (avatar_size, avatar_size), 0)
         ImageDraw.Draw(mask).ellipse((0, 0, avatar_size-1, avatar_size-1), fill=255)
@@ -264,68 +260,75 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
     except (OSError, ValueError):
         pass
 
-    # Telegram full_name is split deliberately: first name above, surname below.
-    name_parts = (name or "Участник").strip().split()
-    first_name = name_parts[0] if name_parts else "Участник"
-    surname = " ".join(name_parts[1:]) if len(name_parts) > 1 else ""
-    name_x = 704
+    # A full name is deliberately stacked: first name / surname / username.
+    raw_name = (name or "Участник").strip()
+    if "|" in raw_name:
+        raw_name = raw_name.split("|", 1)[0].strip()
+    parts = raw_name.split()
+    first_name = parts[0] if parts else "Участник"
+    surname = " ".join(parts[1:])
+    name_x, name_width = 710, 590
+
     if surname:
-        centered(name_x, 260, first_name,
-                 fitted(first_name, 48, 28, 560, True),
-                 (247, 248, 251, 255), max_width=560)
-        centered(name_x, 320, surname,
-                 fitted(surname, 39, 24, 560, False),
-                 (220, 225, 233, 255), max_width=560)
-        username_y = 385
+        centered(name_x, 252, first_name,
+                 fitted(first_name, 54, 28, name_width, True))
+        centered(name_x, 318, surname,
+                 fitted(surname, 44, 24, name_width, True),
+                 (222, 227, 235, 255))
+        username_y = 390
     else:
-        centered(name_x, 285, first_name,
-                 fitted(first_name, 48, 28, 560, True),
-                 (247, 248, 251, 255), max_width=560)
+        centered(name_x, 286, first_name,
+                 fitted(first_name, 54, 28, name_width, True))
         username_y = 365
 
     username_line = "@" + username.lstrip("@") if username else f"ID {user_id}"
     centered(name_x, username_y, username_line,
-             fitted(username_line, 25, 19, 560, False),
-             (170, 180, 194, 255), max_width=560)
+             fitted(username_line, 28, 19, name_width, False),
+             (177, 187, 200, 255))
 
-    # Rank inside the long central plate.
+    # Rank name sits in the long, empty centre plate.
     rank_text = rank or "Без ранга"
-    centered(540, 675, rank_text,
-             fitted(rank_text, 44, 27, 780, True),
-             (242, 244, 248, 255), max_width=780)
+    centered(540, 655, rank_text,
+             fitted(rank_text, 48, 27, 780, True))
 
-    # Numeric values only: metric labels are already part of the background art.
-    metric_values = (
-        (202, str(orders)),
-        (540, f"{fmt(turnover)} {currency}"),
-        (878, f"{fmt(best)} {currency}"),
+    # The clean artwork has empty statistic windows; add labels as well as values.
+    metrics = (
+        (202, "ОРДЕРА", str(orders)),
+        (540, "ОБОРОТ", f"{fmt(turnover)} {currency}"),
+        (878, "ЛУЧШАЯ СДЕЛКА", f"{fmt(best)} {currency}"),
     )
-    for x, value in metric_values:
-        centered(x, 850, value, fitted(value, 38, 22, 255, True),
-                 (247, 248, 251, 255), max_width=255)
+    for x, label, value in metrics:
+        centered(x, 808, label, fitted(label, 19, 14, 260, True),
+                 (165, 174, 188, 255))
+        centered(x, 861, value, fitted(value, 39, 22, 270, True),
+                 (247, 248, 251, 255))
 
-    # Fill bar and label are vertically separated inside the long lower frame.
+    # Progress track and caption are kept inside the lower long metal plate.
     ratio = max(0.0, min(1.0, float(progress))) if next_name else 1.0
-    bar_left, bar_right, bar_y = 140, 940, 1000
+    bar_left, bar_right, bar_y = 140, 940, 978
     draw.line((bar_left, bar_y, bar_right, bar_y),
-              fill=(73, 78, 88, 220), width=9)
+              fill=(73, 78, 88, 220), width=10)
     if ratio > 0:
         draw.line((bar_left, bar_y, bar_left + int((bar_right-bar_left)*ratio), bar_y),
-                  fill=(204, 211, 222, 255), width=9)
+                  fill=(204, 211, 222, 255), width=10)
     progress_label = (
-        f"{round(ratio*100)}% · До следующего ранга: {next_name}"
-        if next_name else "100% · Максимальный ранг"
+        f"{round(ratio*100)}%  ·  До следующего ранга: {next_name}"
+        if next_name else "100%  ·  Максимальный ранг"
     )
-    centered(540, 1035, progress_label,
-             fitted(progress_label, 23, 17, 850, False),
-             (220, 225, 233, 255), max_width=850)
+    centered(540, 1034, progress_label,
+             fitted(progress_label, 24, 16, 850, False),
+             (225, 229, 236, 255))
 
-    # Illuminate only earned activity dots; the artwork provides the seven circles.
+    # Seven activity markers are part of the source artwork.
     active_days = max(0, min(7, int(days)))
     dot_centers = (375, 430, 485, 540, 595, 650, 705)
     for index, x in enumerate(dot_centers):
         if index < active_days:
-            draw.ellipse((x-9, 1183-9, x+9, 1183+9), fill=(205, 212, 223, 255))
+            draw.ellipse((x-10, 1150-10, x+10, 1150+10),
+                         fill=(205, 212, 223, 255))
+
+    centered(540, 1278, f"TWOROG  /  MEMBER ID  {user_id}",
+             fonts.load(15, bold=False), (145, 151, 162, 255))
 
     output = io.BytesIO()
     image.convert("RGB").save(output, "PNG", optimize=True)
