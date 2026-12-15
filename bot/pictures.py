@@ -205,44 +205,50 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
             line = line[:-2].rstrip() + "…"
         _draw_centered(draw, (540, y), line, font, fill, stroke_width=1)
 
-    # Avatar is a real Telegram photo, clipped to a clean circle.
-    if avatar:
-        try:
+    # Artwork has a large ring on the left side; place the real avatar inside it.
+    avatar_side = 310
+    avatar_left, avatar_top = 285, 185
+    try:
+        if avatar:
             with Image.open(io.BytesIO(avatar)) as source:
                 source = source.convert("RGB")
                 side = min(source.size)
                 source = source.crop(((source.width-side)//2, (source.height-side)//2,
                                       (source.width+side)//2, (source.height+side)//2))
-                source = source.resize((248, 248), Image.Resampling.LANCZOS).convert("RGBA")
-            mask = Image.new("L", (248, 248), 0)
-            ImageDraw.Draw(mask).ellipse((1, 1, 247, 247), fill=255)
-            source.putalpha(mask)
-            image.alpha_composite(source, (416, 155))
-            draw = ImageDraw.Draw(image)
-            draw.ellipse((411, 150, 669, 408), outline=(207, 214, 225, 210), width=4)
-        except (OSError, ValueError):
-            pass
+                source = source.resize((avatar_side, avatar_side), Image.Resampling.LANCZOS).convert("RGBA")
+        else:
+            source = Image.new("RGBA", (avatar_side, avatar_side), (18, 19, 21, 255))
+            initials = "".join(part[0] for part in (name or "U").split()[:2]).upper()
+            avatar_font = fonts.load(92, bold=True)
+            ImageDraw.Draw(source).text((avatar_side//2, avatar_side//2), initials,
+                                        font=avatar_font, fill=(220, 224, 232, 255), anchor="mm")
+        mask = Image.new("L", (avatar_side, avatar_side), 0)
+        ImageDraw.Draw(mask).ellipse((1, 1, avatar_side-2, avatar_side-2), fill=255)
+        source.putalpha(mask)
+        image.alpha_composite(source, (avatar_left, avatar_top))
+        draw = ImageDraw.Draw(image)
+    except (OSError, ValueError):
+        pass
 
-    centered(455, name or "Участник", name_font, max_width=940)
-    centered(510, "@" + username if username else f"ID {user_id}", regular,
+    # These positions correspond to the blank text slots in profile_card.png.
+    centered(525, name or "Участник", name_font, max_width=900)
+    centered(575, "@" + username if username else f"ID {user_id}", regular,
              (177, 185, 198, 255), max_width=850)
-    centered(585, rank or "Без ранга", title, (235, 238, 244, 255), max_width=900)
+    centered(655, rank or "Без ранга", title, (235, 238, 244, 255), max_width=900)
 
-    # Three data columns, separated only by fine rules — no filled plaques.
+    # Captions and labels are already printed on the artwork. Draw only the live values.
     columns = [
-        (220, "ОРДЕРА", str(orders)),
-        (540, "ОБОРОТ", f"{fmt(turnover)} {currency}"),
-        (860, "ЛУЧШАЯ СДЕЛКА", f"{fmt(best)} {currency}"),
+        (220, str(orders)),
+        (540, f"{fmt(turnover)} {currency}"),
+        (860, f"{fmt(best)} {currency}"),
     ]
-    for x, label, value in columns:
-        _draw_centered(draw, (x, 720), label, label_font, (167, 177, 192, 255))
+    for x, value in columns:
         val_font = value_font
-        while draw.textbbox((0, 0), value, font=val_font)[2] > 270 and val_font.size > 24:
+        while draw.textbbox((0, 0), value, font=val_font)[2] > 250 and val_font.size > 24:
             val_font = fonts.load(val_font.size - 2, bold=True)
-        _draw_centered(draw, (x, 780), value, val_font, (247, 248, 251, 255), stroke_width=1)
-    draw.line((95, 835, 985, 835), fill=(180, 190, 205, 110), width=2)
+        _draw_centered(draw, (x, 800), value, val_font,
+                       (247, 248, 251, 255), stroke_width=1)
 
-    centered(910, "ПРОГРЕСС РАНГА", label_font, (184, 192, 205, 255))
     p = max(0.0, min(1.0, float(progress))) if next_name else 1.0
     bar_left, bar_right, bar_y = 140, 940, 955
     draw.line((bar_left, bar_y, bar_right, bar_y), fill=(104, 112, 126, 180), width=12)
@@ -254,8 +260,7 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
     centered(1015, f"{round(p*100)}%  ·  {next_text}", regular,
              (218, 224, 233, 255), max_width=900)
 
-    centered(1120, f"АКТИВНОСТЬ  ·  {min(days, frame_days)} ИЗ {frame_days} ДНЕЙ",
-             label_font, (183, 192, 205, 255))
+    # Activity label and dots are part of the background; only illuminate active dots.
     start_x, spacing = 405, 45
     for i in range(7):
         x = start_x + i * spacing
@@ -263,9 +268,7 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
         color = (232, 237, 245, 255) if active else (75, 82, 94, 210)
         draw.ellipse((x-8, 1160-8, x+8, 1160+8), fill=color)
 
-    draw.line((100, 1230, 980, 1230), fill=(155, 165, 180, 90), width=1)
-    centered(1280, f"TWOROG  /  MEMBER ID  {user_id}", tiny,
-             (143, 153, 169, 255), max_width=900)
+    centered(1280, f"{user_id}", tiny, (143, 153, 169, 255), max_width=900)
 
     output = io.BytesIO()
     image.convert("RGB").save(output, "PNG", optimize=True)
