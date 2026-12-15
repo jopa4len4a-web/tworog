@@ -315,7 +315,7 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
         d.line((c.s(62), c.s(y), c.s(1018), c.s(y)), fill=(111, 128, 153, 12), width=c.s(1))
     for x in range(86, 1000, 76):
         for y in (92, 1240):
-            c.dot(x, y, 1.8, (116, 135, 160), (55, 67, 84))
+            c.dot(x, y, 4.5, (116, 135, 160), (55, 67, 84))
     # Верхняя редакционная строка.
     c.text((82, 104), "TWOROG", 21, fill=(225, 231, 240), spacing=4, bold=True)
     c.text((998, 104), "MEMBER PROFILE  /  001", 13, fill=(125, 141, 164), anchor="r", spacing=1.8, bold=False)
@@ -376,7 +376,7 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
     gap, left, cellw = 16, 82, (916-32)/3
     cells = [
         ("01 / ORDERS", str(orders)),
-        ("02 / TURNOVER", fmt(turnover)),
+        (f"02 / TURNOVER · {currency}", fmt(turnover)),
         ("03 / BEST DEAL", fmt(best)),
     ]
     for i, (label, value) in enumerate(cells):
