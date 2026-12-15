@@ -123,8 +123,7 @@ async def on_close(m: Message, bot: Bot, db: DB):
     await send_card(
         m,
         order_closed_text(
-            buyer=buyer, seller=seller, amount=amount, st=st, rank=rank,
-            ref=f"{m.chat.id}:{order_id}"
+            buyer=buyer, seller=seller, amount=amount, st=st, rank=rank
         ),
     )
 
