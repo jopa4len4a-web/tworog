@@ -12,6 +12,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 FONT_DIR = ROOT / "assets" / "fonts"
 CACHE = FONT_DIR / "PTSans-Bold.ttf"
 CACHE_REGULAR = FONT_DIR / "PTSans-Regular.ttf"
+MANROPE_VARIABLE = FONT_DIR / "Manrope[wght].ttf"
+MANROPE_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/manrope/Manrope%5Bwght%5D.ttf"
 URLS = {
     True: ("https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/"
            "ofl/ptsans/PT_Sans-Web-Bold.ttf"),
@@ -82,9 +84,22 @@ def _system_via_fc(bold: bool) -> str | None:
 
 
 def ensure(bold: bool = True) -> str | None:
-    """Return a font path that has real Cyrillic glyphs, never a tofu-only fallback."""
+    """Return a font path with Cyrillic glyphs; prefer Manrope variable for both weights."""
     if bold in _found:
         return _found[bold]
+    if MANROPE_VARIABLE.is_file() and has_cyrillic(MANROPE_VARIABLE):
+        _found[bold] = str(MANROPE_VARIABLE)
+        return _found[bold]
+    try:
+        FONT_DIR.mkdir(parents=True, exist_ok=True)
+        log.info("Загружаю Manrope Variable…")
+        with urllib.request.urlopen(MANROPE_URL, timeout=30) as response:
+            MANROPE_VARIABLE.write_bytes(response.read())
+        if has_cyrillic(MANROPE_VARIABLE):
+            _found[bold] = str(MANROPE_VARIABLE)
+            return _found[bold]
+    except Exception as ex:
+        log.warning("Не удалось загрузить Manrope: %s", ex)
     paths = [*CANDIDATES[bold], _system_via_fc(bold)]
     for path in paths:
         if path and pathlib.Path(path).is_file() and has_cyrillic(path):
@@ -110,4 +125,16 @@ def load(size: int, bold: bool = True):
     path = ensure(bold)
     if not path:
         raise RuntimeError("нет шрифта с кириллицей")
-    return ImageFont.truetype(path, size)
+    font = ImageFont.truetype(path, size)
+    if pathlib.Path(path) == MANROPE_VARIABLE:
+        try:
+            axes = font.get_variation_axes()
+            values = []
+            for axis in axes:
+                name = str(axis.get("name", "")).casefold()
+                values.append(750 if "weight" in name and bold else
+                              400 if "weight" in name else axis.get("default", 0))
+            font.set_variation_by_axes(values)
+        except (AttributeError, OSError, ValueError):
+            pass
+    return font
