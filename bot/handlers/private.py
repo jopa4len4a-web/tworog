@@ -24,7 +24,12 @@ async def start(m: Message, command: CommandObject):
     arg = command.args or ""
     if arg.startswith("proof_") and (oid := _order_id(arg[6:])):
         pending[m.from_user.id] = oid
-        return await answer_text(m, f"{e('photo')} Отправь фото закрытого ордера <b>#{oid}</b> одним сообщением.")
+        return await answer_text(
+            m,
+            f"{e('photo')} <b>Подтверждение ордера #{oid}</b>\n\n"
+            "Пришли фотографию одним сообщением.\n"
+            "<i>Убедись, что на снимке видны детали завершённой сделки.</i>"
+        )
     await answer_text(m, f"{e('shield')} <b>Привет!</b> Я веду ордера в чате: принимаю позиции, "
                    "считаю обороты, статусы и рейтинг.\n\nДобавь меня в группу и напиши <code>/help</code>.")
 
@@ -34,25 +39,16 @@ async def private_help(m: Message):
     await answer_text(m, help_text(cfg.offer_ttl_min))
 
 
-@router.message(Command("proof"))
-async def proof_hint(m: Message):
-    await answer_text(
-        m,
-        "<b>Загрузка proof</b>\nОтправь фото закрытого ордера с подписью "
-        "<code>/proof chat_id:order_id</code>. Также можно открыть персональную ссылку "
-        "из карточки закрытого ордера и просто отправить фото в открывшийся диалог."
-    )
-
-
 @router.message(F.photo)
 async def proof(m: Message, bot: Bot, db: DB):
-    cap = (m.caption or "").strip()
-    oid = None
-    if cap.lower().startswith("/proof"):
-        oid = _order_id(cap[6:])
-    oid = oid or pending.get(m.from_user.id)
+    # Proof принимается только после перехода по персональной ссылке.
+    oid = pending.get(m.from_user.id)
     if not oid:
-        return await answer_text(m, "Подпиши фото: <code>/proof chat_id:номер</code> — или открой ссылку из сообщения о закрытии.")
+        return await answer_text(
+            m,
+            "Чтобы прикрепить подтверждение, открой персональную кнопку "
+            "<b>«Отправить подтверждение»</b> в карточке закрытого ордера."
+        )
     order = await db.get_order(oid)
     if not order or order["status"] != "ok":
         return await answer_text(m, f"{e('cross')} Ордер не найден.")
@@ -70,8 +66,16 @@ async def proof(m: Message, bot: Bot, db: DB):
     kb = InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text="✅ Подтвердить", callback_data=f"pf:ok:{oid}:{proof_token}"),
         InlineKeyboardButton(text="❌ Отклонить", callback_data=f"pf:no:{oid}:{proof_token}")]])
-    cap_admin = (f"{e('photo')} <b>Proof · ордер #{oid}</b>\n"
-                 f"Покупатель: {name_of(buyer)}\nСеллер: {handle(seller)}\nСумма: <b>{money(order['amount'])}</b>")
+    cap_admin = (
+        f"{e('shield')} <b>TWOROG  /  ПРОВЕРКА СДЕЛКИ</b>\n"
+        f"<b>Ордер #{oid}</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"{e('user')} Покупатель: <b>{name_of(buyer)}</b>\n"
+        f"{e('bolt')} Селлер: <b>{handle(seller)}</b>\n"
+        f"{e('coin')} Сумма: <b>{money(order['amount'])}</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "<i>Проверьте подтверждение и выберите решение ниже.</i>"
+    )
     targets = [cfg.proof_chat_id] if cfg.proof_chat_id else list(cfg.admin_ids)
     delivered = False
     for target in targets:
