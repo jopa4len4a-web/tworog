@@ -9,9 +9,15 @@ from PIL import Image, ImageDraw, ImageFont
 
 log = logging.getLogger(__name__)
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CACHE = ROOT / "assets" / "fonts" / "PTSans-Bold.ttf"
-URL = ("https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/"
-       "ofl/ptsans/PT_Sans-Web-Bold.ttf")
+FONT_DIR = ROOT / "assets" / "fonts"
+CACHE = FONT_DIR / "PTSans-Bold.ttf"
+CACHE_REGULAR = FONT_DIR / "PTSans-Regular.ttf"
+URLS = {
+    True: ("https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/"
+           "ofl/ptsans/PT_Sans-Web-Bold.ttf"),
+    False: ("https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/"
+            "ofl/ptsans/PT_Sans-Web-Regular.ttf"),
+}
 CANDIDATES = {
     True: [
         CACHE,
@@ -29,7 +35,7 @@ CANDIDATES = {
         "/Library/Fonts/Arial Bold.ttf",
     ],
     False: [
-        ROOT / "assets" / "fonts" / "PTSans-Regular.ttf",
+        CACHE_REGULAR,
         "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
         "/usr/share/fonts/opentype/noto/NotoSans-Regular.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -84,17 +90,19 @@ def ensure(bold: bool = True) -> str | None:
         if path and pathlib.Path(path).is_file() and has_cyrillic(path):
             _found[bold] = str(path)
             return _found[bold]
-    if bold:
-        try:
-            CACHE.parent.mkdir(parents=True, exist_ok=True)
-            log.info("Скачиваю PT Sans Bold для заголовков…")
-            with urllib.request.urlopen(URL, timeout=30) as response:
-                CACHE.write_bytes(response.read())
-            if has_cyrillic(CACHE):
-                _found[bold] = str(CACHE)
-                return _found[bold]
-        except Exception as ex:
-            log.warning("Не удалось скачать шрифт: %s", ex)
+    # Загружаем нужное начертание отдельно: regular не должен незаметно
+    # подменяться жирным — это ломает иерархию и утяжеляет карточку.
+    target = CACHE if bold else CACHE_REGULAR
+    try:
+        FONT_DIR.mkdir(parents=True, exist_ok=True)
+        log.info("Загружаю PT Sans %s…", "Bold" if bold else "Regular")
+        with urllib.request.urlopen(URLS[bold], timeout=30) as response:
+            target.write_bytes(response.read())
+        if has_cyrillic(target):
+            _found[bold] = str(target)
+            return _found[bold]
+    except Exception as ex:
+        log.warning("Не удалось загрузить PT Sans %s: %s", "Bold" if bold else "Regular", ex)
     return None
 
 
