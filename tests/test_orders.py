@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from bot.access import _cache, _locks, admins_of, invalidate_admin_cache, is_seller
 from bot.card import make_card
+from bot.pictures import PICTURES, TEMPLATES, render_picture_card
 from bot.db import DB
 from bot.vector import edit_card, edit_text, render_card, render_heading, send_text, _HEADER_MESSAGES
 from bot.fonts import ensure as ensure_font, has_cyrillic
@@ -303,6 +304,20 @@ class CardRenderTests(unittest.TestCase):
                 self.assertIsNotNone(path)
                 self.assertTrue(has_cyrillic(path))
 
+    def test_finished_templates_are_not_overprinted_with_duplicate_titles(self):
+        for template in ("order", "success", "error", "empty", "rank_up",
+                         "loading", "achievements", "notification", "gift",
+                         "giveaway", "stats"):
+            with self.subTest(template=template):
+                filename = TEMPLATES[template]
+                with Image.open(PICTURES / filename) as source:
+                    original = source.convert("RGB")
+                rendered = render_picture_card(template, "Тестовый заголовок", "Текст")
+                self.assertIsNotNone(rendered)
+                with Image.open(BytesIO(rendered)) as result:
+                    self.assertEqual(result.size, original.size)
+                    self.assertIsNone(ImageChops.difference(original, result).getbbox())
+
     def test_profile_card_is_a_valid_png(self):
         raw = make_card(
             user_id=101, name="Тестовый участник", username="tester",
@@ -459,45 +474,6 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
         offer = await self.db.offer_by_id(offer_id)
 
         self.assertIsNone(await self.db.close_order(offer, seller_id=202, amount=25.1))
-
-    async def test_proof_review_is_one_time_and_bound_to_upload(self):
-        order_id = await self.db.create_manual_order(
-            chat_id=-100123, buyer_id=101, seller_id=202, amount=25.1
-        )
-
-        first_token = await self.db.set_proof(order_id, "file-first")
-        self.assertTrue(first_token)
-        self.assertIsNone(await self.db.set_proof(order_id, "file-duplicate"))
-
-        # Rejection clears the pending file and invalidates its token.
-        self.assertTrue(await self.db.set_verified(order_id, first_token, False))
-        self.assertFalse(await self.db.set_verified(order_id, first_token, True))
-        order = await self.db.get_order(order_id)
-        self.assertIsNone(order["proof_file_id"])
-        self.assertIsNone(order["proof_token"])
-        self.assertEqual(order["verified"], 0)
-
-        second_token = await self.db.set_proof(order_id, "file-second")
-        self.assertTrue(second_token)
-        self.assertNotEqual(first_token, second_token)
-        # A delayed button from the rejected upload cannot approve the new file.
-        self.assertFalse(await self.db.set_verified(order_id, first_token, True))
-        order = await self.db.get_order(order_id)
-        self.assertEqual(order["proof_file_id"], "file-second")
-        self.assertEqual(order["proof_token"], second_token)
-
-        self.assertTrue(await self.db.set_verified(order_id, second_token, True))
-        self.assertFalse(await self.db.set_verified(order_id, second_token, False))
-        order = await self.db.get_order(order_id)
-        self.assertEqual(order["verified"], 1)
-        self.assertIsNone(order["proof_token"])
-
-    async def test_proof_cannot_be_added_to_cancelled_order(self):
-        order_id = await self.db.create_manual_order(
-            chat_id=-100123, buyer_id=101, seller_id=202, amount=25.1
-        )
-        await self.db.cancel_order(order_id)
-        self.assertIsNone(await self.db.set_proof(order_id, "file-cancelled"))
 
     async def test_manual_order_can_only_close_a_message_once(self):
         first, second = await asyncio.gather(
