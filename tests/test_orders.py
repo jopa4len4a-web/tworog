@@ -15,7 +15,7 @@ from bot.pictures import PICTURES, TEMPLATES, choose_template, render_picture_ca
 from bot.db import DB
 from bot.vector import edit_card, edit_text, render_card, render_heading, send_text, _HEADER_MESSAGES
 from bot.fonts import ensure as ensure_font, has_cyrillic
-from bot import svgicons
+from bot import fonts, svgicons
 from bot.utils import paginate_text_blocks, parse_close, parse_offer
 from scripts.backup_db import create_backup
 from scripts.backup_loop import backup_once
@@ -303,6 +303,31 @@ class CardRenderTests(unittest.TestCase):
                 path = ensure_font(bold=bold)
                 self.assertIsNotNone(path)
                 self.assertTrue(has_cyrillic(path))
+
+    def test_manrope_weight_scale_loads_all_editorial_weights(self):
+        for weight in (400, 500, 600, 700, 750, 800):
+            with self.subTest(weight=weight):
+                font = fonts.load(28, weight=weight)
+                self.assertIsNotNone(font)
+                self.assertGreater(font.getlength("TWOROG ЖЯ"), 0)
+
+    def test_profile_card_handles_long_cyrillic_fields_without_changing_canvas(self):
+        raw = make_card(
+            user_id=987654321,
+            name="Очень длинное имя участника TWOROG",
+            username="long_username_for_layout_check",
+            rank="Проверенный постоянный покупатель",
+            orders=128,
+            turnover=123456.789,
+            best=9876.543,
+            days=3,
+            avatar=None,
+            next_name="Следующий высокий ранг",
+            progress=0.875,
+        )
+        image = Image.open(BytesIO(raw))
+        self.assertEqual(image.size, (1080, 1350))
+        self.assertEqual(image.format, "PNG")
 
     def test_blank_artwork_receives_one_fitted_title(self):
         for template in ("header", "stats", "achievements", "notification", "gift", "giveaway"):
