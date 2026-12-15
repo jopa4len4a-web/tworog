@@ -251,52 +251,42 @@ def _wrap(c: Canvas, title: str, size: int, maxw: int):
 
 
 def render_heading(title: str, eyebrow: str = "TWOROG  /  ORDER DESK") -> bytes:
-    """Телефонный формат 1080×560: editorial-заголовок с типографикой и микро-графикой."""
+    """Centered editorial heading: clear display title, restrained kicker and generous spacing."""
     W, H = 1080, 560
     title = title or "TWOROG"
-    c = Canvas(W, H, (18, 21, 27), (7, 9, 13))
-    c.glow((500, -180, 1180, 520), (91, 119, 158), 54, 110)
-    c.glow((-180, 250, 520, 760), (105, 117, 139), 26, 120)
-    c.slab((24, 22, 1056, 538), 42, top=(83, 92, 108), bottom=(21, 25, 33), depth=1.15)
-    c.well((43, 41, 1037, 519), 30, top=(13, 16, 22), bottom=(25, 30, 39))
-    # Фоновая инженерная сетка и координатные отметки.
+    c = Canvas(W, H, (17, 20, 26), (6, 8, 12))
+    c.glow((220, -190, 860, 420), (105, 127, 157), 42, 125)
+    c.slab((24, 22, 1056, 538), 42, top=(78, 87, 103), bottom=(19, 23, 31), depth=1.05)
+    c.well((43, 41, 1037, 519), 30, top=(12, 15, 21), bottom=(23, 28, 37))
     d = ImageDraw.Draw(c.im)
-    for x in range(75, 1030, 44):
-        d.line((c.s(x), c.s(58), c.s(x), c.s(502)), fill=(105, 120, 143, 17), width=c.s(1))
-    for y in range(78, 510, 44):
-        d.line((c.s(58), c.s(y), c.s(1022), c.s(y)), fill=(105, 120, 143, 14), width=c.s(1))
-    # Крупная декоративная орбита справа.
-    for box, col, width in [
-        ((710, 65, 1120, 475), (129, 151, 181, 52), 2),
-        ((760, 115, 1070, 425), (129, 151, 181, 34), 1),
-        ((810, 165, 1020, 375), (190, 202, 219, 22), 1),
-    ]:
-        d.arc(c._box(box), 205, 335, fill=col, width=c.s(width))
-    # Монограмма с многослойной кромкой.
-    cx, cy = 190, 280
-    c.glow((cx-150, cy-150, cx+150, cy+150), (177, 194, 219), 55, 38)
-    c.circle_slab(cx, cy, 238, top=(177, 188, 204), bottom=(48, 57, 72), depth=1.25)
-    c.circle_well(cx, cy, 204, top=(11, 14, 20), bottom=(35, 43, 55), depth=1.2)
-    c.text((cx, cy-5), "TW", 76, fill=(239, 243, 249), anchor="m", shadow=(5, 7, 11))
-    c.text((cx, cy+55), "PRIVATE ORDER SYSTEM", 11, fill=(145, 161, 183), anchor="m", spacing=1.7)
-    # Типографическая зона.
-    x0 = 360
-    c.text((x0, 166), eyebrow.upper(), 15, fill=(153, 170, 193),
-           spacing=2.4, bold=False, weight=500)
-    lines = _wrap(c, title, 70, 610)
-    size = 68 if len(lines) == 1 else 56
-    base = 276 if len(lines) == 1 else 244
+    # Subtle centered technical grid; kept quiet so the type stays dominant.
+    for x in range(75, 1030, 48):
+        d.line((c.s(x), c.s(58), c.s(x), c.s(502)), fill=(105, 120, 143, 12), width=c.s(1))
+    for y in range(78, 510, 48):
+        d.line((c.s(58), c.s(y), c.s(1022), c.s(y)), fill=(105, 120, 143, 10), width=c.s(1))
+    # Compact monogram anchors the composition without competing with the heading.
+    cx, cy = 540, 132
+    c.glow((cx-86, cy-86, cx+86, cy+86), (177, 194, 219), 34, 30)
+    c.circle_slab(cx, cy, 132, top=(173, 185, 202), bottom=(43, 52, 66), depth=.9)
+    c.circle_well(cx, cy, 112, top=(10, 13, 19), bottom=(30, 38, 50), depth=1.0)
+    c.text((cx, cy-3), "TW", 43, fill=(241, 244, 249), anchor="m", weight=800)
+    c.text((cx, 212), eyebrow.upper(), 14, fill=(153, 170, 193),
+           anchor="m", spacing=2.2, bold=False, weight=600)
+    lines = _wrap(c, title, 76, 850)
+    size = 74 if len(lines) == 1 else 58
+    total_h = len(lines) * size + (len(lines)-1) * 8
+    base = 320 - total_h / 2 + size
     for line in lines:
-        fitted, fs = c.fit(line, size, 620, min_size=40, weight=750)
-        c.text((x0, base), fitted, fs, fill=(246, 247, 250),
-               shadow=(6, 8, 13), weight=750)
-        base += fs + 14
-    c.slab((x0, 345 if len(lines) == 1 else 382, x0+150, 352 if len(lines) == 1 else 389),
-           4, top=(220, 228, 239), bottom=(115, 134, 160), shadow=False, gloss=0.25)
-    c.text((x0, 430), "TRUST  •  DEALS  •  REPUTATION", 15, fill=(139, 151, 169), bold=False, spacing=2.2)
-    # Микро-подписи и маркеры по краям.
-    c.text((68, 486), "EST.  /  TWOROG", 11, fill=(106, 119, 139), spacing=1.8, bold=False)
-    c.text((1010, 486), "01 — 04", 11, fill=(106, 119, 139), anchor="r", spacing=1.5, bold=False)
+        fitted, fs = c.fit(line, size, 850, min_size=42, weight=800)
+        c.text((540, base), fitted, fs, fill=(247, 248, 251),
+               anchor="m", shadow=(5, 7, 11), weight=800)
+        base += fs + 8
+    c.slab((465, 390 if len(lines) == 1 else 405, 615, 397 if len(lines) == 1 else 412),
+           4, top=(226, 232, 241), bottom=(112, 132, 159), shadow=False, gloss=.2)
+    c.text((540, 455), "TRUST  •  DEALS  •  REPUTATION", 14,
+           fill=(139, 151, 169), anchor="m", bold=False, spacing=2.0, weight=500)
+    c.text((540, 493), "PRIVATE ORDER SYSTEM  /  TWOROG", 10,
+           fill=(103, 116, 136), anchor="m", bold=False, spacing=1.8)
     return c.png()
 
 
