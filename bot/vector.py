@@ -177,6 +177,20 @@ async def edit_text(bot, chat_id: int, message_id: int, text: str, reply_markup=
         caption_text = None if use_raster_template else (
             (body if heading else text) if header_id == message_id else None
         )
+        if use_raster_template and len((body if heading else text).encode("utf-16-le")) // 2 > 900:
+            from aiogram.types import BufferedInputFile, InputMediaPhoto
+            await bot.edit_message_media(
+                chat_id=chat_id, message_id=header_id,
+                media=InputMediaPhoto(media=BufferedInputFile(png, "tworog-card.png")),
+                reply_markup=None
+            )
+            new_body = await bot.send_message(
+                chat_id, body if heading else text, reply_markup=reply_markup,
+                parse_mode="HTML", reply_to_message_id=header_id
+            )
+            _HEADER_MESSAGES.pop((chat_id, message_id), None)
+            _remember_header(chat_id, new_body.message_id, header_id)
+            return new_body
         if caption_text is not None and len(caption_text.encode("utf-16-le")) // 2 > 1024:
             await bot.edit_message_media(
                 chat_id=chat_id, message_id=header_id,
