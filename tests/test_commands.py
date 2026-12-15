@@ -31,21 +31,23 @@ class CommandCatalogTests(unittest.TestCase):
     def test_private_and_owner_catalogs_include_all_private_controls(self):
         self.assertEqual(
             {name for name, _ in PRIVATE_COMMANDS},
-            {"start", "help", "proof"},
+            {"start", "help"},
         )
         self.assertEqual(
             {name for name, _ in OWNER_COMMANDS},
             {"admin", "cancel", "setrank", "genemoji"},
         )
 
-    def test_help_mentions_every_group_and_proof_command(self):
+    def test_help_mentions_group_commands_and_personal_proof_flow(self):
         body = help_text(60)
         for command in (
             "/hav", "/profile", "/status", "/top", "/stats", "/offers",
-            "/calc", "/ban", "/unban", "/mute", "/unmute", "/modlog", "/proof",
+            "/calc", "/ban", "/unban", "/mute", "/unmute", "/modlog",
         ):
             with self.subTest(command=command):
                 self.assertIn(command, body)
+        self.assertIn("персональную кнопку", body)
+        self.assertNotIn("/proof", body)
 
     def test_slash_hav_uses_the_same_parser_as_localized_hav(self):
         self.assertEqual(
