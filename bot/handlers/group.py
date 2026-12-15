@@ -120,8 +120,20 @@ async def on_close(m: Message, bot: Bot, db: DB):
 
     st = await db.user_stats(buyer_id)
     rank = rank_for(st["b_max"], st["b_sum"], buyer["rank_override"])
-    await send_card(m, order_closed_text(buyer=buyer, seller=seller, amount=amount, st=st, rank=rank,
-                                    ref=f"{m.chat.id}:{order_id}"))
+    bot_info = await bot.get_me()
+    proof_kb = InlineKeyboardBuilder()
+    proof_kb.button(
+        text="Отправить подтверждение",
+        url=f"https://t.me/{bot_info.username}?start=proof_{order_id}"
+    )
+    await send_card(
+        m,
+        order_closed_text(
+            buyer=buyer, seller=seller, amount=amount, st=st, rank=rank,
+            ref=f"{m.chat.id}:{order_id}"
+        ),
+        reply_markup=proof_kb.as_markup()
+    )
 
 
 # ---------- балансы: активные хавы для селлеров ----------
