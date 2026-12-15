@@ -11,7 +11,7 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 from . import fonts
 
@@ -154,6 +154,8 @@ def _draw_title_block(draw, title: str, *, center_x: int, center_y: int,
     total_height = len(fitted) * line_gap
     first_y = center_y - (total_height - line_gap) // 2
     for index, (line, font) in enumerate(fitted):
+        while len(line) > 1 and draw.textbbox((0, 0), line, font=font)[2] > max_width:
+            line = line[:-2].rstrip() + "…"
         draw.text((center_x, first_y + index * line_gap), line, font=font,
                   fill=fill, anchor="mm", stroke_width=1,
                   stroke_fill=(0, 0, 0, 230))
