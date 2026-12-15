@@ -20,10 +20,10 @@ METAL_T, METAL_B = (104, 112, 126), (30, 33, 40)
 WELL_T, WELL_B = (15, 17, 21), (30, 34, 41)
 
 
-@lru_cache(maxsize=64)
-def _font(px: int, bold: bool):
+@lru_cache(maxsize=96)
+def _font(px: int, bold: bool = True, weight: int | None = None):
     try:
-        return fonts.load(px, bold=bold)
+        return fonts.load(px, bold=bold, weight=weight)
     except Exception:                       # нет обычного начертания — берём жирное
         return fonts.load(px, bold=True)
 
@@ -160,16 +160,16 @@ class Canvas:
         self.well((cx - d / 2, cy - d / 2, cx + d / 2, cy + d / 2), d / 2, **kw)
 
     # ---------- текст ----------
-    def font(self, size, bold=True):
-        return _font(self.s(size), bold)
+    def font(self, size, bold=True, weight=None):
+        return _font(self.s(size), bold, weight)
 
-    def text_w(self, txt, size, bold=True, spacing=0.0):
+    def text_w(self, txt, size, bold=True, spacing=0.0, weight=None):
         d = ImageDraw.Draw(self.im)
-        return d.textlength(txt, font=self.font(size, bold)) / SS + spacing * max(0, len(txt) - 1)
+        return d.textlength(txt, font=self.font(size, bold, weight)) / SS + spacing * max(0, len(txt) - 1)
 
-    def text(self, xy, txt, size, fill=INK, bold=True, anchor="l", spacing=0.0, shadow=None):
+    def text(self, xy, txt, size, fill=INK, bold=True, anchor="l", spacing=0.0, shadow=None, weight=None):
         d = ImageDraw.Draw(self.im)
-        f = self.font(size, bold)
+        f = self.font(size, bold, weight)
         x, y = xy
         wpx = d.textlength(txt, font=f) + self.s(spacing) * max(0, len(txt) - 1)
         if anchor == "m":
@@ -187,10 +187,10 @@ class Canvas:
             else:
                 d.text((cx, Y + off), txt, font=f, fill=col, anchor="ls")
 
-    def fit(self, txt, size, maxw, bold=True, min_size=26):
-        while self.text_w(txt, size, bold) > maxw and size > min_size:
+    def fit(self, txt, size, maxw, bold=True, min_size=26, weight=None):
+        while self.text_w(txt, size, bold, weight=weight) > maxw and size > min_size:
             size -= 2
-        while txt and self.text_w(txt, size, bold) > maxw:
+        while txt and self.text_w(txt, size, bold, weight=weight) > maxw:
             txt = txt[:-2].rstrip() + "…" if len(txt) > 2 else ""
         return txt, size
 
@@ -281,14 +281,16 @@ def render_heading(title: str, eyebrow: str = "TWOROG  /  ORDER DESK") -> bytes:
     c.text((cx, cy+55), "PRIVATE ORDER SYSTEM", 11, fill=(145, 161, 183), anchor="m", spacing=1.7)
     # Типографическая зона.
     x0 = 360
-    c.text((x0, 170), eyebrow.upper(), 17, fill=(153, 170, 193), spacing=3.0, bold=False)
+    c.text((x0, 166), eyebrow.upper(), 15, fill=(153, 170, 193),
+           spacing=2.4, bold=False, weight=500)
     lines = _wrap(c, title, 70, 610)
-    size = 70 if len(lines) == 1 else 58
-    base = 278 if len(lines) == 1 else 246
+    size = 68 if len(lines) == 1 else 56
+    base = 276 if len(lines) == 1 else 244
     for line in lines:
-        fitted, fs = c.fit(line, size, 620, min_size=38)
-        c.text((x0, base), fitted, fs, fill=(246, 247, 250), shadow=(6, 8, 13))
-        base += fs + 12
+        fitted, fs = c.fit(line, size, 620, min_size=40, weight=750)
+        c.text((x0, base), fitted, fs, fill=(246, 247, 250),
+               shadow=(6, 8, 13), weight=750)
+        base += fs + 14
     c.slab((x0, 345 if len(lines) == 1 else 382, x0+150, 352 if len(lines) == 1 else 389),
            4, top=(220, 228, 239), bottom=(115, 134, 160), shadow=False, gloss=0.25)
     c.text((x0, 430), "TRUST  •  DEALS  •  REPUTATION", 15, fill=(139, 151, 169), bold=False, spacing=2.2)
@@ -353,11 +355,13 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
     c.circle_slab(cx+94, cy+104, 48, top=(242, 245, 249), bottom=(111, 121, 137), depth=.65)
     d.ellipse((c.s(cx+82), c.s(cy+92), c.s(cx+106), c.s(cy+116)), fill=(36, 48, 42))
     # Информация справа — имена не обрезаются до нечитаемого размера.
-    nm, nsz = c.fit(name or "Участник", 48, 590, min_size=28)
-    c.text((430, 270), nm, nsz, fill=(246, 247, 250), shadow=(4, 5, 8))
+    nm, nsz = c.fit(name or "Участник", 46, 590, min_size=30, weight=750)
+    c.text((430, 270), nm, nsz, fill=(246, 247, 250),
+           shadow=(4, 5, 8), weight=750)
     if username:
-        un, usz = c.fit("@"+username, 29, 560, bold=False, min_size=20)
-        c.text((432, 326), un, usz, fill=(165, 173, 185), bold=False)
+        un, usz = c.fit("@"+username, 27, 560, bold=False, min_size=20, weight=450)
+        c.text((432, 326), un, usz, fill=(165, 173, 185),
+               bold=False, weight=450)
     d.line((c.s(430), c.s(356), c.s(1000), c.s(356)), fill=(145, 154, 168, 70), width=c.s(1))
     c.text((432, 397), "УЧАСТНИК TWOROG", 13, fill=(126, 138, 155), spacing=2.0, bold=False)
     c.text((432, 439), f"ID  {user_id}", 20, fill=(216, 221, 229), spacing=.8, bold=False)
@@ -367,8 +371,8 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
     c.circle_slab(350, 534, 66, top=(205, 211, 220), bottom=(44, 49, 58), depth=.8)
     d.polygon([(c.s(350),c.s(507)),(c.s(372),c.s(534)),(c.s(350),c.s(561)),(c.s(328),c.s(534))],
               fill=(218, 224, 232), outline=(75, 83, 95))
-    rt, rsz = c.fit(rank or "Без ранга", 31, 350, min_size=21)
-    c.text((405, 546), rt, rsz, fill=(244, 246, 249))
+    rt, rsz = c.fit(rank or "Без ранга", 29, 350, min_size=22, weight=700)
+    c.text((405, 546), rt, rsz, fill=(244, 246, 249), weight=700)
     # Заголовок статистики.
     d.line((c.s(70), c.s(625), c.s(260), c.s(625)), fill=(160, 169, 183, 105), width=c.s(1))
     d.line((c.s(820), c.s(625), c.s(1010), c.s(625)), fill=(160, 169, 183, 105), width=c.s(1))
@@ -385,9 +389,11 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
         c.slab((bx, 682, bx+cellw, 846), 20,
                top=(59, 64, 73), bottom=(17, 20, 25), depth=.85,
                gloss=.16, rim=(130, 139, 153))
-        c.text((bx+cellw/2, 728), label, 15, fill=(170, 179, 192), anchor="m", spacing=1.2, bold=False)
-        val, vs = c.fit(value, 42, cellw-30, min_size=23)
-        c.text((bx+cellw/2, 802), val, vs, fill=(246, 247, 250), anchor="m", shadow=(5, 6, 9))
+        c.text((bx+cellw/2, 728), label, 14, fill=(170, 179, 192),
+               anchor="m", spacing=1.0, bold=False, weight=600)
+        val, vs = c.fit(value, 40, cellw-30, min_size=24, weight=750)
+        c.text((bx+cellw/2, 802), val, vs, fill=(246, 247, 250),
+               anchor="m", shadow=(5, 6, 9), weight=750)
     # Прогресс ранга.
     c.slab((48, 875, 1032, 1060), 24, top=(47, 51, 59), bottom=(12, 14, 18),
            depth=.9, gloss=.1, rim=(119, 128, 142))
@@ -405,12 +411,15 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
     # Активность за последние дни: семь ячеек, заполненные по реальным дням.
     c.slab((245, 1090, 835, 1205), 22, top=(53, 58, 67), bottom=(15, 17, 22),
            depth=.8, gloss=.12, rim=(122, 131, 145))
-    c.text((540, 1137), f"АКТИВНОСТЬ  ·  {min(days, frame_days)} ИЗ {frame_days} ДНЕЙ",
-           17, fill=(210, 216, 225), anchor="m", spacing=.8, bold=False)
+    required_days = max(1, min(7, int(frame_days)))
+    active_days = max(0, min(required_days, int(days)))
+    c.text((540, 1128), f"АКТИВНОСТЬ  ·  {active_days} ИЗ {required_days} ДНЕЙ",
+           16, fill=(210, 216, 225), anchor="m", spacing=.6,
+           bold=False, weight=550)
     for i in range(7):
         x = 402 + i*46
-        active = i < min(7, max(0, int(days)))
-        c.circle_slab(x, 1172, 18,
+        active = i < active_days
+        c.circle_slab(x, 1173, 16,
                       top=(226, 232, 240) if active else (75, 80, 89),
                       bottom=(116, 126, 141) if active else (31, 34, 40),
                       shadow=False, gloss=.15)
