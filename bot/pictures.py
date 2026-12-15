@@ -229,8 +229,12 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
     def fitted(text: str, preferred: int, minimum: int, width: int, bold: bool):
         return _fit_text_font(draw, text, preferred, minimum, width, bold)
 
-    def centered(x: int, y: int, text: str, font, fill=(242, 244, 248, 255)):
-        draw.text((x, y), str(text), font=font, fill=fill, anchor="mm",
+    def centered(x: int, y: int, text: str, font, fill=(242, 244, 248, 255),
+                 max_width: int = 900):
+        text = str(text)
+        while len(text) > 1 and draw.textbbox((0, 0), text, font=font)[2] > max_width:
+            text = text[:-2].rstrip() + "…"
+        draw.text((x, y), text, font=font, fill=fill, anchor="mm",
                   stroke_width=1, stroke_fill=(0, 0, 0, 225))
 
     # Avatar: fit exactly inside the existing circular metal frame.
@@ -272,25 +276,25 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
 
     if surname:
         centered(name_x, 252, first_name,
-                 fitted(first_name, 54, 28, name_width, True))
+                 fitted(first_name, 54, 28, name_width, True), max_width=name_width)
         centered(name_x, 318, surname,
                  fitted(surname, 44, 24, name_width, True),
-                 (222, 227, 235, 255))
+                 (222, 227, 235, 255), max_width=name_width)
         username_y = 390
     else:
         centered(name_x, 286, first_name,
-                 fitted(first_name, 54, 28, name_width, True))
+                 fitted(first_name, 54, 28, name_width, True), max_width=name_width)
         username_y = 365
 
     username_line = "@" + username.lstrip("@") if username else f"ID {user_id}"
     centered(name_x, username_y, username_line,
              fitted(username_line, 28, 19, name_width, False),
-             (177, 187, 200, 255))
+             (177, 187, 200, 255), max_width=name_width)
 
     # Rank name sits in the long, empty centre plate.
     rank_text = rank or "Без ранга"
     centered(540, 655, rank_text,
-             fitted(rank_text, 48, 27, 780, True))
+             fitted(rank_text, 48, 27, 780, True), max_width=780)
 
     # The clean artwork has empty statistic windows; add labels as well as values.
     metrics = (
@@ -300,9 +304,9 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
     )
     for x, label, value in metrics:
         centered(x, 808, label, fitted(label, 19, 14, 260, True),
-                 (165, 174, 188, 255))
+                 (165, 174, 188, 255), max_width=260)
         centered(x, 861, value, fitted(value, 39, 22, 270, True),
-                 (247, 248, 251, 255))
+                 (247, 248, 251, 255), max_width=270)
 
     # Progress track and caption are kept inside the lower long metal plate.
     ratio = max(0.0, min(1.0, float(progress))) if next_name else 1.0
@@ -318,7 +322,7 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
     )
     centered(540, 1034, progress_label,
              fitted(progress_label, 24, 16, 850, False),
-             (225, 229, 236, 255))
+             (225, 229, 236, 255), max_width=850)
 
     # Activity progress uses the configured threshold, not a hard-coded seven days.
     required_days = max(1, min(7, int(frame_days)))
@@ -326,7 +330,7 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
     centered(
         540, 1112, f"АКТИВНОСТЬ  ·  {active_days} ИЗ {required_days} ДНЕЙ",
         fitted("АКТИВНОСТЬ  ·  0 ИЗ 3 ДНЕЙ", 20, 15, 650, True),
-        (180, 188, 201, 255),
+        (180, 188, 201, 255), max_width=650,
     )
     dot_centers = (375, 430, 485, 540, 595, 650, 705)
     for index, x in enumerate(dot_centers):
