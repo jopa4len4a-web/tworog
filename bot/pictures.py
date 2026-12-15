@@ -76,13 +76,10 @@ def choose_template(title: str, body: str = "") -> str:
         (("уведомлен", "оповещен"), "notification"),
         (("загрузка", "подождите"), "loading"),
         (("пока пусто", "нет открытых", "список пуст"), "empty"),
-        (("активные хавы", "последние ордера", "активные ордера"), "order"),
     )
     for needles, name in rules:
         if any(needle in value for needle in needles):
             return name
-    if re.search(r"\b(?:ордер|ордера|ордеров)\b", value):
-        return "order"
     return "header"
 
 
