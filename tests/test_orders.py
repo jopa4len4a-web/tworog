@@ -311,6 +311,13 @@ class CardRenderTests(unittest.TestCase):
                 self.assertIsNotNone(font)
                 self.assertGreater(font.getlength("TWOROG ЖЯ"), 0)
 
+    def test_semibold_uses_bold_static_fallback(self):
+        bold_path = ensure_font(bold=True)
+        with patch("bot.fonts.ensure", return_value=bold_path) as ensure_mock:
+            font = fonts.load(28, bold=False, weight=600)
+        ensure_mock.assert_called_once_with(True)
+        self.assertGreater(font.getlength("TWOROG ЖЯ"), 0)
+
     def test_profile_card_handles_long_cyrillic_fields_without_changing_canvas(self):
         raw = make_card(
             user_id=987654321,

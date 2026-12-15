@@ -137,7 +137,7 @@ def load(size: int, bold: bool = True, weight: int | str | None = None):
     if weight is None:
         weight = 700 if bold else 400
     weight = max(400, min(800, int(weight)))
-    path = ensure(weight >= 650)
+    path = ensure(weight >= 600)
     if not path:
         raise RuntimeError("нет шрифта с кириллицей")
     font = ImageFont.truetype(path, size)
