@@ -323,8 +323,14 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
              fitted(progress_label, 24, 16, 850, False),
              (225, 229, 236, 255))
 
-    # Seven activity markers are part of the source artwork.
-    active_days = max(0, min(7, int(days)))
+    # Activity progress uses the configured threshold, not a hard-coded seven days.
+    required_days = max(1, min(7, int(frame_days)))
+    active_days = max(0, min(required_days, int(days)))
+    centered(
+        540, 1112, f"АКТИВНОСТЬ  ·  {active_days} ИЗ {required_days} ДНЕЙ",
+        fitted("АКТИВНОСТЬ  ·  0 ИЗ 3 ДНЕЙ", 20, 15, 650, True),
+        (180, 188, 201, 255),
+    )
     dot_centers = (375, 430, 485, 540, 595, 650, 705)
     for index, x in enumerate(dot_centers):
         if index < active_days:
