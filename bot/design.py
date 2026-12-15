@@ -456,7 +456,7 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
            depth=.9, gloss=.1, rim=(126, 139, 157))
     c.text((540, 1065), "ПРОГРЕСС РАНГА", 17, fill=(231, 236, 244),
            anchor="m", spacing=1.5, weight=750)
-    p = max(0.0, min(1.0, float(progress))) if next_name else 1.0
+    p = max(0.0, min(1.0, float(progress or 0.0))) if next_name else 1.0
     c.text((540, 1096), f"{round(p*100)}%", 21, fill=(246, 248, 251),
            anchor="m", weight=800)
     c.well((170, 1110, 910, 1136), 13, top=(4, 6, 9), bottom=(34, 40, 49), depth=1.0)
