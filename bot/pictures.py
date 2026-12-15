@@ -192,3 +192,98 @@ def render_picture_card(template: str, title: str, body: str = "") -> bytes | No
     output = io.BytesIO()
     image.convert("RGB").save(output, "PNG", optimize=True)
     return output.getvalue()
+
+
+
+def render_profile_template(*, user_id, name, username, rank, orders, turnover, best, days,
+                            frame_days, avatar, next_name, progress, currency, fmt) -> bytes | None:
+    """Profile composition over profile_card.png; no generated UI panels."""
+    path = PICTURES / TEMPLATES["profile"]
+    if not path.is_file():
+        return None
+    import io
+    try:
+        with Image.open(path) as source:
+            image = _fit_image(source, (1080, 1350))
+    except (OSError, ValueError):
+        return None
+
+    draw = ImageDraw.Draw(image)
+    title = fonts.load(58, bold=True)
+    name_font = fonts.load(48, bold=True)
+    regular = fonts.load(28, bold=False)
+    label_font = fonts.load(20, bold=True)
+    value_font = fonts.load(38, bold=True)
+    tiny = fonts.load(18, bold=False)
+
+    def centered(y, text, font, fill=(242, 244, 248, 255), max_width=900):
+        line = str(text)
+        while draw.textbbox((0, 0), line, font=font)[2] > max_width and len(line) > 4:
+            line = line[:-2].rstrip() + "…"
+        _draw_centered(draw, (540, y), line, font, fill, stroke_width=1)
+
+    # Avatar is a real Telegram photo, clipped to a clean circle.
+    if avatar:
+        try:
+            with Image.open(io.BytesIO(avatar)) as source:
+                source = source.convert("RGB")
+                side = min(source.size)
+                source = source.crop(((source.width-side)//2, (source.height-side)//2,
+                                      (source.width+side)//2, (source.height+side)//2))
+                source = source.resize((248, 248), Image.Resampling.LANCZOS).convert("RGBA")
+            mask = Image.new("L", (248, 248), 0)
+            ImageDraw.Draw(mask).ellipse((1, 1, 247, 247), fill=255)
+            source.putalpha(mask)
+            image.alpha_composite(source, (416, 155))
+            draw = ImageDraw.Draw(image)
+            draw.ellipse((411, 150, 669, 408), outline=(207, 214, 225, 210), width=4)
+        except (OSError, ValueError):
+            pass
+
+    centered(455, name or "Участник", name_font, max_width=940)
+    centered(510, "@" + username if username else f"ID {user_id}", regular,
+             (177, 185, 198, 255), max_width=850)
+    centered(585, rank or "Без ранга", title, (235, 238, 244, 255), max_width=900)
+
+    # Three data columns, separated only by fine rules — no filled plaques.
+    columns = [
+        (220, "ОРДЕРА", str(orders)),
+        (540, "ОБОРОТ", f"{fmt(turnover)} {currency}"),
+        (860, "ЛУЧШАЯ СДЕЛКА", f"{fmt(best)} {currency}"),
+    ]
+    for x, label, value in columns:
+        _draw_centered(draw, (x, 720), label, label_font, (167, 177, 192, 255))
+        val_font = value_font
+        while draw.textbbox((0, 0), value, font=val_font)[2] > 270 and val_font.size > 24:
+            val_font = fonts.load(val_font.size - 2, bold=True)
+        _draw_centered(draw, (x, 780), value, val_font, (247, 248, 251, 255), stroke_width=1)
+    draw.line((95, 835, 985, 835), fill=(180, 190, 205, 110), width=2)
+
+    centered(910, "ПРОГРЕСС РАНГА", label_font, (184, 192, 205, 255))
+    p = max(0.0, min(1.0, float(progress))) if next_name else 1.0
+    bar_left, bar_right, bar_y = 140, 940, 955
+    draw.line((bar_left, bar_y, bar_right, bar_y), fill=(104, 112, 126, 180), width=12)
+    if p > 0:
+        draw.line((bar_left, bar_y, bar_left + int((bar_right-bar_left)*p), bar_y),
+                  fill=(222, 229, 239, 255), width=12)
+    next_text = (f"До следующего ранга: {next_name}" if next_name
+                 else "Максимальный ранг достигнут")
+    centered(1015, f"{round(p*100)}%  ·  {next_text}", regular,
+             (218, 224, 233, 255), max_width=900)
+
+    centered(1120, f"АКТИВНОСТЬ  ·  {min(days, frame_days)} ИЗ {frame_days} ДНЕЙ",
+             label_font, (183, 192, 205, 255))
+    start_x, spacing = 405, 45
+    for i in range(7):
+        x = start_x + i * spacing
+        active = i < min(7, max(0, int(days)))
+        color = (232, 237, 245, 255) if active else (75, 82, 94, 210)
+        draw.ellipse((x-8, 1160-8, x+8, 1160+8), fill=color)
+
+    draw.line((100, 1230, 980, 1230), fill=(155, 165, 180, 90), width=1)
+    centered(1280, f"TWOROG  /  MEMBER ID  {user_id}", tiny,
+             (143, 153, 169, 255), max_width=900)
+
+    output = io.BytesIO()
+    image.convert("RGB").save(output, "PNG", optimize=True)
+    return output.getvalue()
