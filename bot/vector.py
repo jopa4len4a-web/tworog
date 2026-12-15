@@ -9,6 +9,7 @@ from collections import OrderedDict
 from html.parser import HTMLParser
 
 from .design import render_heading
+from .pictures import choose_template, render_picture_card
 
 
 class _Plain(HTMLParser):
@@ -92,10 +93,27 @@ async def _send_split(bot, chat_id: int, text: str, reply_markup=None,
         )
 
     try:
-        png = await asyncio.to_thread(render_heading, heading)
         body_units = len(body.encode("utf-16-le")) // 2
-        # Telegram captions support up to 1024 UTF-16 units. Keep short layouts
-        # in one message; only long copy gets a separate native text message.
+        template = choose_template(heading, body)
+        png = await asyncio.to_thread(render_picture_card, template, heading, body)
+        if png is not None:
+            header = await bot.send_photo(
+                chat_id, BufferedInputFile(png, "tworog-card.png"),
+                reply_markup=reply_markup if body_units <= 900 else None,
+                reply_to_message_id=reply_to_message_id
+            )
+            if body_units <= 900:
+                _remember_header(chat_id, header.message_id, header.message_id)
+                return header
+            message = await bot.send_message(
+                chat_id, body, parse_mode="HTML", reply_markup=reply_markup,
+                reply_to_message_id=header.message_id
+            )
+            _remember_header(chat_id, message.message_id, header.message_id)
+            return message
+
+        png = await asyncio.to_thread(render_heading, heading)
+        # Legacy fallback while PNG templates are still being uploaded.
         if body_units <= 1024:
             header = await bot.send_photo(
                 chat_id, BufferedInputFile(png, "tworog-heading.png"),
@@ -147,8 +165,18 @@ async def edit_text(bot, chat_id: int, message_id: int, text: str, reply_markup=
     if header_id:
         from aiogram.types import BufferedInputFile, InputMediaPhoto
         title = heading or "ОБНОВЛЕНИЕ"
-        png = await asyncio.to_thread(render_heading, title)
-        caption_text = (body if heading else text) if header_id == message_id else None
+        template = choose_template(title, body if heading else text)
+        png = await asyncio.to_thread(
+            render_picture_card, template, title, body if heading else text
+        )
+        if png is None:
+            png = await asyncio.to_thread(render_heading, title)
+            use_raster_template = False
+        else:
+            use_raster_template = True
+        caption_text = None if use_raster_template else (
+            (body if heading else text) if header_id == message_id else None
+        )
         if caption_text is not None and len(caption_text.encode("utf-16-le")) // 2 > 1024:
             await bot.edit_message_media(
                 chat_id=chat_id, message_id=header_id,
