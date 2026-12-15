@@ -32,7 +32,7 @@ class PremiumCardRenderTests(unittest.TestCase):
             frame_days=None,
             avatar=None,
             next_name="Профессионал",
-            progress=0.65,
+            progress=None,
             currency="RUB",
             fmt=lambda value: f"{value:,} ₽".replace(",", " "),
         )
