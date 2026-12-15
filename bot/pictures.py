@@ -168,25 +168,8 @@ def render_picture_card(template: str, title: str, body: str = "") -> bytes | No
         )
         title_y += title_height
 
-    if copy:
-        lines = _wrap(draw, copy, body_font, max_width)
-        max_lines = 3 if template == "header" else 11
-        lines = lines[:max_lines]
-        line_height = 36 if template == "header" else 40
-        available_bottom = size[1] - (58 if template == "header" else 105)
-        if body_start + len(lines) * line_height > available_bottom:
-            body_start = max(title_y + 12, available_bottom - len(lines) * line_height)
-        for line in lines:
-            _draw_centered(
-                draw, (size[0] // 2, body_start), line, body_font,
-                (218, 223, 232, 255), stroke_width=1,
-            )
-            body_start += line_height
-        if len(plain_text(body).split()) > 85 and template != "header":
-            _draw_centered(
-                draw, (size[0] // 2, size[1] - 62), "ПОДРОБНОСТИ В СООБЩЕНИИ НИЖЕ",
-                small_font, (170, 179, 193, 255), stroke_width=1,
-            )
+    # Telegram's native caption remains the source of truth for message text.
+    # Keep the raster artwork clean and avoid duplicating the caption on the image.
 
     import io
     output = io.BytesIO()
