@@ -54,7 +54,7 @@ def _next_line(nxt, prog, left, kind) -> str:
     return f"{e('chart')} {bar(prog)} до <b>{escape(nxt)}</b>{tail}\n"
 
 
-def order_closed_text(*, buyer, seller, amount: float, st: dict, rank, ref: str) -> str:
+def order_closed_text(*, buyer, seller, amount: float, st: dict, rank) -> str:
     name, nxt, prog, left, kind = rank
     t = (f"{e('coin')} <b>{name_of(buyer)}</b>  <code>+{fmt(amount)}</code>\n"
          f"<blockquote>{e('usdt')} {handle(seller)} — начислено <b>{money(amount)}</b></blockquote>\n"
