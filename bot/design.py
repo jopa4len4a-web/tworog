@@ -229,8 +229,12 @@ class Canvas:
 
 
 def _grain(c: Canvas, strength: float = 0.035, seed: int = 23):
-    """Fine photographic grain, generated small and enlarged to keep rendering cheap."""
-    small = Image.effect_noise((max(1, c.w // 3), max(1, c.h // 3)), 24)
+    """Deterministic fine photographic grain, generated small to keep rendering cheap."""
+    import random
+    width, height = max(1, c.w // 3), max(1, c.h // 3)
+    rng = random.Random(seed)
+    small = Image.new("L", (width, height))
+    small.putdata([rng.randrange(256) for _ in range(width * height)])
     noise = small.resize(c.im.size, Image.Resampling.BILINEAR).convert("RGB")
     base = c.im.convert("RGB")
     c.im = Image.blend(base, noise, strength).convert("RGBA")
