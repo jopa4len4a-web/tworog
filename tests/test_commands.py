@@ -56,7 +56,6 @@ class CommandCatalogTests(unittest.TestCase):
             amount=25.0,
             st={"b_orders": 1, "b_sum": 25.0},
             rank=("Buyer", "Big buyer", 0.5, 25.0, "sum"),
-            ref="-100123:1",
         )
         self.assertNotIn("подтверждение", body.lower())
         self.assertNotIn("фото", body.lower())
