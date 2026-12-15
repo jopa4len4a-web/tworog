@@ -251,136 +251,162 @@ def _wrap(c: Canvas, title: str, size: int, maxw: int):
 
 
 def render_heading(title: str, eyebrow: str = "TWOROG  /  ORDER DESK") -> bytes:
-    """Баннер 1200×280: выпуклая плита, утопленный «экран», медальон TW, заголовок с тиснением."""
-    W, H = 1200, 286
+    """Телефонный формат 1080×560: editorial-заголовок с типографикой и микро-графикой."""
+    W, H = 1080, 560
     title = title or "TWOROG"
-    c = Canvas(W, H, (20, 23, 28), (9, 10, 13))
-    c.glow((-200, -260, 640, 300), (150, 166, 190), 46, 80)
-    c.glow((760, 40, 1420, 460), (92, 112, 146), 30, 90)
-
-    c.slab((22, 16, 1178, 258), 46, top=(112, 121, 138), bottom=(34, 38, 47))
-    c.well((46, 40, 1154, 234), 32, top=(16, 19, 24), bottom=(31, 36, 44))
-    c.waves((46, 40, 1154, 234), seed=len(title) * 37, alpha=120)
-
-    # медальон
-    cx, cy = 150, 137
-    c.circle_slab(cx, cy, 142, top=(150, 160, 176), bottom=(40, 45, 55))
-    c.circle_well(cx, cy, 112, top=(14, 16, 20), bottom=(34, 38, 46))
-    c.text((cx, cy + 4), "TW", 50, fill=(236, 240, 246), anchor="m", shadow=(6, 8, 11))
-    c.text((cx, cy + 34), "ORDERS", 13, fill=(122, 134, 152), anchor="m", spacing=2)
-
-    # заголовок: одна строка 72px, иначе две по 54px
-    x0, maxw = 252, 1154 - 40 - 252
-    if c.text_w(title, 72) <= maxw:
-        size, lines = 72, [title]
-    else:
-        size = 54
-        lines = _wrap(c, title, size, maxw)
-    c.text((x0, 92 if len(lines) == 1 else 76), eyebrow.upper(), 17, fill=(142, 156, 176), spacing=3)
-    base = 166 if len(lines) == 1 else 138
-    for ln in lines:
-        c.text((x0, base), ln, size, fill=INK, shadow=(8, 10, 14))
-        base += size + 6
-    if len(lines) == 1:                                  # акцентная рельса под однострочным заголовком
-        c.slab((x0, 194, x0 + 120, 201), 4, top=(214, 222, 234), bottom=(128, 140, 158), shadow=False, gloss=0.3)
+    c = Canvas(W, H, (18, 21, 27), (7, 9, 13))
+    c.glow((500, -180, 1180, 520), (91, 119, 158), 54, 110)
+    c.glow((-180, 250, 520, 760), (105, 117, 139), 26, 120)
+    c.slab((24, 22, 1056, 538), 42, top=(83, 92, 108), bottom=(21, 25, 33), depth=1.15)
+    c.well((43, 41, 1037, 519), 30, top=(13, 16, 22), bottom=(25, 30, 39))
+    # Фоновая инженерная сетка и координатные отметки.
+    d = ImageDraw.Draw(c.im)
+    for x in range(75, 1030, 44):
+        d.line((c.s(x), c.s(58), c.s(x), c.s(502)), fill=(105, 120, 143, 17), width=c.s(1))
+    for y in range(78, 510, 44):
+        d.line((c.s(58), c.s(y), c.s(1022), c.s(y)), fill=(105, 120, 143, 14), width=c.s(1))
+    # Крупная декоративная орбита справа.
+    for box, col, width in [
+        ((710, 65, 1120, 475), (129, 151, 181, 52), 2),
+        ((760, 115, 1070, 425), (129, 151, 181, 34), 1),
+        ((810, 165, 1020, 375), (190, 202, 219, 22), 1),
+    ]:
+        d.arc(c._box(box), 205, 335, fill=col, width=c.s(width))
+    # Монограмма с многослойной кромкой.
+    cx, cy = 190, 280
+    c.glow((cx-150, cy-150, cx+150, cy+150), (177, 194, 219), 55, 38)
+    c.circle_slab(cx, cy, 238, top=(177, 188, 204), bottom=(48, 57, 72), depth=1.25)
+    c.circle_well(cx, cy, 204, top=(11, 14, 20), bottom=(35, 43, 55), depth=1.2)
+    c.text((cx, cy-5), "TW", 76, fill=(239, 243, 249), anchor="m", shadow=(5, 7, 11))
+    c.text((cx, cy+55), "PRIVATE ORDER SYSTEM", 11, fill=(145, 161, 183), anchor="m", spacing=1.7)
+    # Типографическая зона.
+    x0 = 360
+    c.text((x0, 170), eyebrow.upper(), 17, fill=(153, 170, 193), spacing=3.0, bold=False)
+    lines = _wrap(c, title, 70, 610)
+    size = 70 if len(lines) == 1 else 58
+    base = 278 if len(lines) == 1 else 246
+    for line in lines:
+        fitted, fs = c.fit(line, size, 620, min_size=38)
+        c.text((x0, base), fitted, fs, fill=(246, 247, 250), shadow=(6, 8, 13))
+        base += fs + 12
+    c.slab((x0, 345 if len(lines) == 1 else 382, x0+150, 352 if len(lines) == 1 else 389),
+           4, top=(220, 228, 239), bottom=(115, 134, 160), shadow=False, gloss=0.25)
+    c.text((x0, 430), "TRUST  •  DEALS  •  REPUTATION", 15, fill=(139, 151, 169), bold=False, spacing=2.2)
+    # Микро-подписи и маркеры по краям.
+    c.text((68, 486), "EST.  /  TWOROG", 11, fill=(106, 119, 139), spacing=1.8, bold=False)
+    c.text((1010, 486), "01 — 04", 11, fill=(106, 119, 139), anchor="r", spacing=1.5, bold=False)
     return c.png()
 
 
-# ============================================================ карточка профиля
 def render_profile(*, user_id, name, username, rank, orders, turnover, best, days, frame_days,
                    avatar, next_name, progress, currency, fmt) -> bytes:
-    W, H = 1200, 660
-    c = Canvas(W, H, (22, 25, 30), (8, 9, 12))
-    c.glow((-180, 60, 600, 620), (160, 172, 194), 40, 90)
-    c.glow((700, -240, 1380, 240), (96, 118, 150), 28, 100)
-
-    # рама-плита и утопленный «экран»
-    c.slab((24, 20, 1176, 634), 52, top=(106, 114, 130), bottom=(30, 34, 42), depth=1.2)
-    c.well((50, 46, 1150, 608), 36, top=(17, 20, 25), bottom=(32, 36, 44))
-    c.waves((50, 46, 1150, 608), seed=user_id, alpha=105, n=22)
-
-    # аватар: металлическое кольцо -> лунка -> фото
+    """Портретная карточка 4:5 для Telegram: читается на телефоне без увеличения."""
+    W, H = 1080, 1350
+    c = Canvas(W, H, (19, 22, 29), (7, 9, 14))
+    c.glow((-180, -80, 650, 670), (105, 126, 158), 45, 115)
+    c.glow((620, 480, 1280, 1120), (76, 96, 128), 28, 125)
+    c.slab((24, 22, 1056, 1328), 46, top=(83, 92, 108), bottom=(19, 23, 31), depth=1.2)
+    c.well((44, 42, 1036, 1308), 32, top=(13, 16, 22), bottom=(24, 29, 38))
+    # Мелкая техническая сетка, точки и диагональные линии — фон не пустой, но не спорит с данными.
+    d = ImageDraw.Draw(c.im)
+    for x in range(68, 1020, 48):
+        d.line((c.s(x), c.s(60), c.s(x), c.s(1290)), fill=(111, 128, 153, 13), width=c.s(1))
+    for y in range(82, 1290, 48):
+        d.line((c.s(62), c.s(y), c.s(1018), c.s(y)), fill=(111, 128, 153, 12), width=c.s(1))
+    for x in range(86, 1000, 76):
+        for y in (92, 1240):
+            c.dot(x, y, 1.8, (116, 135, 160), (55, 67, 84))
+    # Верхняя редакционная строка.
+    c.text((82, 104), "TWOROG", 21, fill=(225, 231, 240), spacing=4, bold=True)
+    c.text((998, 104), "MEMBER PROFILE  /  001", 13, fill=(125, 141, 164), anchor="r", spacing=1.8, bold=False)
+    d.line((c.s(82), c.s(132), c.s(998), c.s(132)), fill=(118, 135, 159, 95), width=c.s(1))
+    # Орбитальная графика за аватаром.
+    d.arc(c._box((335, 155, 745, 565)), 195, 345, fill=(157, 177, 205, 105), width=c.s(2))
+    d.arc(c._box((365, 185, 715, 535)), 18, 160, fill=(116, 137, 166, 70), width=c.s(1))
     framed = days >= frame_days
-    cx, cy = 252, 330
-    ring_t, ring_b = (SILVER_T, SILVER_B) if framed else ((92, 100, 114), (30, 34, 42))
-    if framed:
-        c.glow((cx - 190, cy - 190, cx + 190, cy + 190), (235, 240, 248), 70, 26)
-    c.circle_slab(cx, cy, 334, top=ring_t, bottom=ring_b)
-    c.circle_well(cx, cy, 300, top=(12, 14, 18), bottom=(30, 34, 41), depth=1.3)
-    d_av = c.s(280)
+    cx, cy = 540, 365
+    ring_t, ring_b = (SILVER_T, SILVER_B) if framed else ((115, 130, 151), (39, 48, 62))
+    c.glow((cx-190, cy-190, cx+190, cy+190), (177, 195, 221), 55 if framed else 32, 34)
+    c.circle_slab(cx, cy, 318, top=ring_t, bottom=ring_b, depth=1.2)
+    c.circle_well(cx, cy, 286, top=(9, 12, 17), bottom=(31, 39, 51), depth=1.25)
+    d_av = c.s(266)
     if avatar:
         try:
             src = Image.open(io.BytesIO(avatar)).convert("RGBA")
             m = min(src.size)
-            src = src.crop(((src.width - m) // 2, (src.height - m) // 2,
-                            (src.width + m) // 2, (src.height + m) // 2)).resize((d_av, d_av), Image.Resampling.LANCZOS)
+            src = src.crop(((src.width-m)//2, (src.height-m)//2, (src.width+m)//2, (src.height+m)//2))
+            src = src.resize((d_av, d_av), Image.Resampling.LANCZOS)
         except Exception:
             src = None
     else:
         src = None
     if src is None:
-        src = _vgrad(d_av, d_av, (62, 68, 80), (30, 34, 42)).convert("RGBA")
-        ImageDraw.Draw(src).text((d_av // 2, d_av // 2), (name or "?")[:1].upper(), font=_font(c.s(150), True),
-                                 fill=(232, 236, 242), anchor="mm")
-    mask = Image.new("L", (d_av * 2, d_av * 2), 0)
-    ImageDraw.Draw(mask).ellipse((0, 0, d_av * 2 - 1, d_av * 2 - 1), fill=255)
+        src = _vgrad(d_av, d_av, (68, 80, 99), (24, 31, 43)).convert("RGBA")
+        ImageDraw.Draw(src).text((d_av//2, d_av//2), (name or "?")[:1].upper(),
+                                 font=_font(c.s(150), True), fill=(235, 240, 247), anchor="mm")
+    mask = Image.new("L", (d_av*2, d_av*2), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, d_av*2-1, d_av*2-1), fill=255)
     mask = mask.resize((d_av, d_av), Image.Resampling.LANCZOS)
     src.putalpha(mask)
-    # стеклянный блик и внутренняя тень по краю фото
     gl = Image.new("RGBA", (d_av, d_av), (255, 255, 255, 0))
-    gl.putalpha(ImageChops.multiply(_alpha_ramp(d_av, d_av, 70, 0, 0.0, 0.5), mask))
+    gl.putalpha(ImageChops.multiply(_alpha_ramp(d_av, d_av, 62, 0, 0.0, 0.48), mask))
     src.alpha_composite(gl)
-    rim = Image.new("L", (d_av, d_av), 0)
-    ImageDraw.Draw(rim).ellipse((0, 0, d_av - 1, d_av - 1), outline=255, width=c.s(5))
-    shade = Image.new("RGBA", (d_av, d_av), (0, 0, 0, 0))
-    shade.putalpha(rim.filter(ImageFilter.GaussianBlur(c.s(4))).point(lambda v: v * 2 // 3))
-    src.alpha_composite(shade)
-    c._put(src, c.s(cx) - d_av // 2, c.s(cy) - d_av // 2)
-    if framed:                                           # значок «рамка открыта»
-        bx, by = cx + 118, cy + 118
-        c.circle_slab(bx, by, 62, top=SILVER_T, bottom=SILVER_B)
-        d = ImageDraw.Draw(c.im)
-        d.line([(c.s(bx - 14), c.s(by + 1)), (c.s(bx - 4), c.s(by + 11)), (c.s(bx + 15), c.s(by - 11))],
-               fill=(30, 33, 39), width=c.s(7), joint="curve")
-
-    # правая колонка
-    x0, x1 = 470, 1112
-    c.text((x0, 92), "TWOROG  /  ПРОФИЛЬ", 18, fill=MUTED, spacing=3.5)
-    nm, nsize = c.fit(name or "Участник", 66, x1 - x0, min_size=36)
-    c.text((x0, 160), nm, nsize, fill=INK, shadow=(7, 9, 12))
+    c._put(src, c.s(cx)-d_av//2, c.s(cy)-d_av//2)
+    # Маленький статусный индикатор на кольце.
+    c.circle_slab(cx+116, cy+116, 58, top=(224, 231, 241), bottom=(111, 128, 151), depth=0.7)
+    d.ellipse((c.s(cx+101), c.s(cy+101), c.s(cx+131), c.s(cy+131)), fill=(29, 39, 52))
+    d.line((c.s(cx+106), c.s(cy+116), c.s(cx+114), c.s(cy+124), c.s(cx+128), c.s(cy+107)),
+           fill=(225, 233, 244), width=c.s(4), joint="curve")
+    # Имя и статус — центрированная типографическая композиция.
+    nm, nsize = c.fit(name or "Участник", 64, 900, min_size=38)
+    c.text((540, 604), nm, nsize, fill=(247, 248, 251), anchor="m", shadow=(7, 9, 13))
     if username:
-        c.text((x0, 204), "@" + username, 28, fill=(168, 176, 190), bold=False)
-
-    # статус — выпуклая серебряная плашка
-    rt, rsize = c.fit(rank, 27, 460, min_size=18)
-    pw = int(c.text_w(rt, rsize)) + 56
-    c.slab((x0, 230, x0 + pw, 286), 28, top=SILVER_T, bottom=SILVER_B, gloss=0.4, rim=(255, 255, 255))
-    c.text((x0 + 28, 266), rt, rsize, fill=(24, 27, 33))
-
-    # три показателя — утопленные плашки
-    gap, wcell = 18, (x1 - x0 - 36) / 3
-    for i, (label, value) in enumerate([("ОРДЕРОВ", str(orders)), (f"ОБОРОТ · {currency}", fmt(turnover)),
-                                        ("ЛУЧШИЙ ОРДЕР", fmt(best))]):
-        bx = x0 + i * (wcell + gap)
-        c.well((bx, 318, bx + wcell, 424), 24, depth=1.1)
-        v, vs = c.fit(value, 44, wcell - 28, min_size=22)
-        c.text((bx + wcell / 2, 376), v, vs, fill=INK, anchor="m", shadow=(6, 8, 11))
-        c.text((bx + wcell / 2, 408), label, 13, fill=MUTED, anchor="m", spacing=2)
-
-    # прогресс — желобок с объёмной заливкой
+        un, _ = c.fit("@"+username, 31, 820, bold=False, min_size=22)
+        c.text((540, 654), un, 31, fill=(159, 172, 192), anchor="m", bold=False)
+    rt, rsize = c.fit(rank, 25, 700, min_size=18)
+    pw = min(780, int(c.text_w(rt, rsize))+92)
+    c.slab((540-pw/2, 692, 540+pw/2, 754), 28,
+           top=(190, 201, 216), bottom=(105, 121, 143), gloss=0.34, rim=(235, 241, 248))
+    c.text((540, 731), rt, rsize, fill=(20, 27, 37), anchor="m")
+    # Разделитель с индексом секции.
+    c.text((82, 814), "01", 18, fill=(161, 178, 202), spacing=1.5)
+    c.text((126, 814), "ACTIVITY OVERVIEW", 15, fill=(133, 149, 173), spacing=2.4, bold=False)
+    d.line((c.s(82), c.s(836), c.s(998), c.s(836)), fill=(104, 122, 147, 80), width=c.s(1))
+    # Три одинаковые метрики — большие цифры, подписи с нормальным контрастом.
+    gap, left, cellw = 16, 82, (916-32)/3
+    cells = [
+        ("01 / ORDERS", str(orders)),
+        ("02 / TURNOVER", fmt(turnover)),
+        ("03 / BEST DEAL", fmt(best)),
+    ]
+    for i, (label, value) in enumerate(cells):
+        bx = left + i*(cellw+gap)
+        c.slab((bx, 868, bx+cellw, 1030), 23,
+               top=(55, 65, 80), bottom=(22, 29, 40), depth=0.75, gloss=0.12, rim=(92, 108, 130))
+        c.text((bx+22, 908), label, 12, fill=(151, 167, 190), spacing=1.2, bold=False)
+        val, vs = c.fit(value, 42, cellw-36, min_size=22)
+        c.text((bx+cellw/2, 979), val, vs, fill=(244, 247, 251), anchor="m", shadow=(5, 7, 10))
+    # Прогресс до следующего ранга — самостоятельный широкий блок.
     p = max(0.0, min(1.0, float(progress))) if next_name else 1.0
-    c.text((x0, 470), ("До " + next_name) if next_name else "Максимальный статус", 22, fill=(200, 207, 218), bold=False)
-    c.text((x1, 470), f"{round(p * 100)}%", 22, fill=INK, anchor="r")
-    c.well((x0, 488, x1, 514), 13, top=(10, 12, 15), bottom=(26, 30, 36), depth=1.3)
-    fw = (x1 - x0 - 8) * p
-    if fw >= 18:
-        c.slab((x0 + 4, 492, x0 + 4 + fw, 510), 9, top=(246, 248, 251), bottom=(150, 158, 170),
-               shadow=False, gloss=0.35, rim=(255, 255, 255))
-
-    # подвал — маленькая утопленная плашка
-    foot = "Рамка активности открыта" if framed else f"До рамки: {min(days, frame_days)}/{frame_days} активных дней"
-    fw2 = c.text_w(foot, 18, False) + 54
-    c.well((x0, 540, x0 + fw2, 580), 20, depth=0.9)
-    c.dot(x0 + 24, 560, 6, SILVER_T if framed else (96, 104, 118), SILVER_B if framed else (52, 58, 68))
-    c.text((x0 + 42, 566), foot, 18, fill=(176, 184, 196), bold=False)
+    c.text((82, 1092), "02", 18, fill=(161, 178, 202), spacing=1.5)
+    c.text((126, 1092), "RANK PROGRESSION", 15, fill=(133, 149, 173), spacing=2.4, bold=False)
+    c.text((998, 1092), f"{round(p*100)}%", 23, fill=(235, 240, 247), anchor="r")
+    c.well((82, 1114, 998, 1146), 16, top=(8, 11, 16), bottom=(29, 37, 49), depth=1.2)
+    fw = max(0, (916-8)*p)
+    if fw >= 14:
+        c.slab((86, 1118, 86+fw, 1142), 12, top=(231, 237, 246), bottom=(133, 151, 177),
+               shadow=False, gloss=0.3, rim=(244, 247, 251))
+    nxt = ("До " + next_name) if next_name else "Максимальный статус достигнут"
+    nxt, _ = c.fit(nxt, 21, 910, bold=False, min_size=16)
+    c.text((82, 1190), nxt, 21, fill=(190, 201, 216), bold=False)
+    # Нижний информационный бейдж.
+    foot = "Рамка активности открыта" if framed else f"Активность: {min(days, frame_days)} / {frame_days} дней до рамки"
+    foot, _ = c.fit(foot, 18, 850, bold=False, min_size=15)
+    c.well((82, 1220, 998, 1272), 18, depth=0.8)
+    c.dot(110, 1246, 6, SILVER_T if framed else (110, 128, 153), SILVER_B if framed else (48, 60, 78))
+    c.text((136, 1254), foot, 18, fill=(176, 190, 209), bold=False)
+    c.text((82, 1294), "TWOROG  /  PRIVATE ORDER SYSTEM", 11, fill=(100, 116, 139), spacing=1.7, bold=False)
+    c.text((998, 1294), f"ID  {user_id}", 11, fill=(100, 116, 139), anchor="r", spacing=1.2, bold=False)
     return c.png()
+
+
