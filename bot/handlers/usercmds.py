@@ -74,7 +74,7 @@ async def cmd_profile(m: Message, bot: Bot, db: DB):
             next_name=rank[1], progress=rank[2])
     except Exception:                                   # нет шрифта/Pillow — отвечаем хотя бы текстом
         return await send_text(m, caption)
-    await m.reply_photo(BufferedInputFile(png, "profile.png"), caption=caption)
+    await m.reply_photo(BufferedInputFile(png, "profile.png"))
 
 
 @router.message(Command("status"))
