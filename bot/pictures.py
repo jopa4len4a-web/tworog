@@ -76,7 +76,7 @@ def choose_template(title: str, body: str = "") -> str:
         (("уведомлен", "оповещен"), "notification"),
         (("загрузка", "подождите"), "loading"),
         (("пока пусто", "нет открытых", "список пуст"), "empty"),
-        (("хав:", "активные хавы", "последние ордера", "активные ордера"), "order"),
+        (("активные хавы", "последние ордера", "активные ордера"), "order"),
     )
     for needles, name in rules:
         if any(needle in value for needle in needles):
