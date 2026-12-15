@@ -62,8 +62,6 @@ def order_closed_text(*, buyer, seller, amount: float, st: dict, rank, ref: str)
          f"{e('list')} Закрыто ордеров: <b>{st['b_orders']}</b>\n"
          f"{e('card')} Сумма ордеров: <b>{money(st['b_sum'])}</b>\n")
     t += _next_line(nxt, prog, left, kind)
-    t += (f"\n\n{e('photo')} <b>Подтверждение сделки</b>\n"
-          "Селлеру: нажмите кнопку ниже и отправьте фото в открывшемся диалоге.")
     return t
 
 
@@ -162,7 +160,5 @@ def help_text(ttl_min: int) -> str:
         "<code>/mute @user 2ч причина</code> · <code>/unmute @user</code>\n"
         "<code>/modlog</code> — последние 10 действий. Нужны права ограничивать участников; "
         "вместо @ника можно ответить на сообщение или указать ID.\n\n"
-        "<b>6. Подтверждение сделки</b>\n"
-        "Селлер открывает персональную кнопку в карточке закрытого ордера и отправляет фото в личном чате с ботом. "
-        "После проверки участники получают результат.\n\n"        "<code>/help</code> / <code>/commands</code> — эта справка. Команды владельца бота находятся в <code>/admin</code> в личном чате."
+        "<code>/help</code> / <code>/commands</code> — эта справка. Команды владельца бота находятся в <code>/admin</code> в личном чате."
     )
