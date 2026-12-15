@@ -62,8 +62,8 @@ def order_closed_text(*, buyer, seller, amount: float, st: dict, rank, ref: str)
          f"{e('list')} Закрыто ордеров: <b>{st['b_orders']}</b>\n"
          f"{e('card')} Сумма ордеров: <b>{money(st['b_sum'])}</b>\n")
     t += _next_line(nxt, prog, left, kind)
-    t += (f"\n{e('photo')} Селлеру: отправьте боту в личку фото закрытого ордера "
-          f"с подписью <code>/proof {ref}</code>")
+    t += (f"\n\n{e('photo')} <b>Подтверждение сделки</b>\n"
+          "Селлеру: нажмите кнопку ниже и отправьте фото в открывшемся диалоге.")
     return t
 
 
