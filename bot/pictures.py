@@ -159,21 +159,15 @@ def _draw_title_block(draw, title: str, *, center_x: int, center_y: int,
                   stroke_fill=(0, 0, 0, 230))
 
 
-# Every raster card uses the same typographic system, with a safe title zone
-# tuned for the composition and aspect ratio of its own background.
-_CARD_TITLE_LAYOUT = {
-    "header":       (280, 900, 60, 34, 66),
-    "order":        (630, 850, 48, 28, 58),
-    "empty":        (650, 850, 50, 28, 60),
-    "success":      (620, 850, 50, 28, 60),
-    "error":        (620, 850, 50, 28, 60),
-    "rank_up":      (610, 850, 54, 30, 64),
-    "loading":      (650, 850, 48, 28, 58),
-    "achievements": (620, 850, 50, 28, 60),
-    "notification": (620, 850, 48, 27, 58),
-    "gift":         (620, 850, 52, 29, 62),
-    "giveaway":     (610, 850, 52, 29, 62),
-    "stats":        (620, 850, 50, 28, 60),
+# Only artwork with a genuinely empty text zone gets a runtime title.
+# Coordinates are per composition, not shared across all PNGs.
+_DYNAMIC_TITLE_LAYOUT = {
+    "header":       (280, 900, 58, 32, 68),
+    "stats":        (690, 860, 64, 34, 72),
+    "achievements": (820, 850, 58, 32, 66),
+    "notification": (850, 850, 58, 32, 66),
+    "gift":         (850, 850, 58, 32, 66),
+    "giveaway":     (675, 850, 62, 34, 70),
 }
 
 
@@ -195,12 +189,15 @@ def render_picture_card(template: str, title: str, body: str = "") -> bytes | No
     except (OSError, ValueError):
         return None
 
-    if template == "header":
+    layout = _DYNAMIC_TITLE_LAYOUT.get(template)
+    if layout:
+        center_y, max_width, preferred, minimum, line_gap = layout
         draw = ImageDraw.Draw(image)
         heading = plain_text(title) or "TWOROG"
         _draw_title_block(
-            draw, heading, center_x=540, center_y=280,
-            max_width=900, preferred=58, minimum=32, line_gap=68,
+            draw, heading, center_x=540, center_y=center_y,
+            max_width=max_width, preferred=preferred,
+            minimum=minimum, line_gap=line_gap,
         )
 
     # All changing details, values and long copy remain in Telegram's native caption.
