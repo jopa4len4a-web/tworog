@@ -1,7 +1,7 @@
 from html import escape
 
 from aiogram import Bot, F, Router
-from ..vector import answer_text, edit_text, send_text_to
+from ..vector import answer_text, edit_text
 from aiogram.filters import Command, CommandObject
 from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -44,7 +44,6 @@ def panel_text(counts):
             "<code>/cancel номер</code> — отменить ордер\n"
             "<code>/setrank @user Название</code> — назначить ранг; <code>clear</code> — сбросить\n"
             "<code>/genemoji [версия]</code> — создать векторный набор эмодзи\n\n"
-            "Проверка proof приходит сюда отдельной карточкой с кнопками. "
             "Команды модерации и полная справка находятся в разделах ниже.")
 
 
@@ -107,8 +106,7 @@ async def adm_commands(cb: CallbackQuery):
             "<code>/setrank @user clear</code> — вернуть автоматический ранг\n"
             "<code>/genemoji</code> — создать/подключить набор эмодзи\n"
             "<code>/genemoji 2</code> — выпустить новую версию набора\n\n"
-            "Proof проверяется кнопками «Подтвердить» и «Отклонить» на карточке, "
-            "которую бот присылает после загрузки фото селлером.")
+            "Ордеры закрываются ответом селлера на сообщение покупателя.")
     updated = await edit_text(cb.bot, cb.message.chat.id, cb.message.message_id,
                               body, reply_markup=back_kb())
     if updated is None:
@@ -166,35 +164,3 @@ async def setrank(m: Message, command: CommandObject, db: DB):
     await db.set_rank_override(u["user_id"], None if parts[1].lower() == "clear" else parts[1])
     await answer_text(m, f"{e('check')} Готово: {name_of(u)} → <b>{escape(parts[1])}</b>")
 
-
-@router.callback_query(F.data.startswith("pf:"))
-async def proof_decision(cb: CallbackQuery, bot: Bot, db: DB):
-    parts = cb.data.split(":")
-    if len(parts) != 4 or parts[1] not in ("ok", "no") or not parts[2].isdigit():
-        return await cb.answer("Кнопка проверки устарела", show_alert=True)
-    _, act, raw_oid, proof_token = parts
-    oid = int(raw_oid)
-    order = await db.get_order(oid)
-    if not order:
-        return await cb.answer("Нет такого ордера")
-    ok = act == "ok"
-    changed = await db.set_verified(oid, proof_token, ok)
-    if not changed:
-        try:
-            await cb.message.edit_reply_markup(reply_markup=None)
-        except Exception:
-            pass
-        return await cb.answer("Этот proof уже проверен или заменён новым", show_alert=True)
-    mark = "✅ Подтверждён" if ok else "❌ Отклонён"
-    await cb.message.edit_caption(caption=(cb.message.html_text or "") + f"\n\n<b>{mark}</b> · {escape(cb.from_user.full_name)}",
-                                  reply_markup=None)
-    for uid in {order["seller_id"], order["buyer_id"]} if ok else {order["seller_id"]}:
-        try:
-            await send_text_to(
-                bot, uid,
-                f"{e('check') if ok else e('cross')} <b>Ордер #{order['id']}</b>\n"
-                f"{'Proof подтверждён.' if ok else 'Proof отклонён. Отправь фото ещё раз.'}"
-            )
-        except Exception:
-            pass
-    await cb.answer(mark)
