@@ -1,6 +1,5 @@
 import asyncio
 import json
-import secrets
 import time
 
 import aiosqlite
@@ -263,33 +262,6 @@ class DB:
                 "UPDATE orders SET status='cancelled' WHERE id=? AND status='ok'", (oid,))
             await self.c.commit()
             return cur.rowcount > 0
-
-    async def set_proof(self, oid: int, file_id: str) -> str | None:
-        """Saves the first proof and returns a one-time token for its review buttons."""
-        token = secrets.token_urlsafe(9)
-        async with self._lock:
-            cur = await self.c.execute(
-                "UPDATE orders SET proof_file_id=?, proof_token=? "
-                "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NULL AND proof_token IS NULL",
-                (file_id, token, oid))
-            await self.c.commit()
-            return token if cur.rowcount == 1 else None
-
-    async def set_verified(self, oid: int, token: str, ok: bool) -> bool:
-        """Processes only the exact proof revision; stale buttons cannot affect a new upload."""
-        async with self._lock:
-            if ok:
-                cur = await self.c.execute(
-                    "UPDATE orders SET verified=1, proof_token=NULL "
-                    "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NOT NULL AND proof_token=?",
-                    (oid, token))
-            else:
-                cur = await self.c.execute(
-                    "UPDATE orders SET verified=0, proof_file_id=NULL, proof_token=NULL "
-                    "WHERE id=? AND status='ok' AND verified=0 AND proof_file_id IS NOT NULL AND proof_token=?",
-                    (oid, token))
-            await self.c.commit()
-            return cur.rowcount == 1
 
     async def last_orders(self, limit=10):
         return await self._all(
