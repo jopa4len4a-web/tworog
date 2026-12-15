@@ -127,12 +127,13 @@ def _draw_centered(draw, xy, text, font, fill, stroke_width=0):
     )
 
 
-def _fit_text_font(draw, text: str, preferred: int, minimum: int, max_width: int, bold: bool):
+def _fit_text_font(draw, text: str, preferred: int, minimum: int, max_width: int,
+                   bold: bool, weight: int | None = None):
     size = preferred
-    font = fonts.load(size, bold=bold)
+    font = fonts.load(size, bold=bold, weight=weight)
     while draw.textbbox((0, 0), text, font=font)[2] > max_width and size > minimum:
         size -= 2
-        font = fonts.load(size, bold=bold)
+        font = fonts.load(size, bold=bold, weight=weight)
     return font
 
 
@@ -140,7 +141,7 @@ def _draw_title_block(draw, title: str, *, center_x: int, center_y: int,
                       max_width: int, preferred: int, minimum: int,
                       line_gap: int, fill=(247, 248, 251, 255)):
     """Fit one or two title lines to the artwork instead of clipping long headings."""
-    lines = _wrap(draw, title, fonts.load(preferred, bold=True), max_width)
+    lines = _wrap(draw, title, fonts.load(preferred, bold=True, weight=750), max_width)
     if len(lines) > 2:
         # Keep the title concise on the artwork; the full text remains in Telegram.
         lines = [lines[0], " ".join(lines[1:])]
@@ -148,7 +149,7 @@ def _draw_title_block(draw, title: str, *, center_x: int, center_y: int,
     if not lines:
         return
     fitted = [
-        (line, _fit_text_font(draw, line, preferred, minimum, max_width, True))
+        (line, _fit_text_font(draw, line, preferred, minimum, max_width, True, 750))
         for line in lines
     ]
     total_height = len(fitted) * line_gap
@@ -225,8 +226,9 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
 
     draw = ImageDraw.Draw(image)
 
-    def fitted(text: str, preferred: int, minimum: int, width: int, bold: bool):
-        return _fit_text_font(draw, text, preferred, minimum, width, bold)
+    def fitted(text: str, preferred: int, minimum: int, width: int,
+               bold: bool, weight: int | None = None):
+        return _fit_text_font(draw, text, preferred, minimum, width, bold, weight)
 
     def centered(x: int, y: int, text: str, font, fill=(242, 244, 248, 255),
                  max_width: int = 900):
@@ -274,26 +276,26 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
     name_x, name_width = 740, 530
 
     if surname:
-        centered(name_x, 252, first_name,
-                 fitted(first_name, 58, 30, name_width, True), max_width=name_width)
-        centered(name_x, 318, surname,
-                 fitted(surname, 47, 26, name_width, True),
+        centered(name_x, 248, first_name,
+                 fitted(first_name, 56, 32, name_width, True, 750), max_width=name_width)
+        centered(name_x, 314, surname,
+                 fitted(surname, 44, 27, name_width, True, 650),
                  (222, 227, 235, 255), max_width=name_width)
-        username_y = 390
+        username_y = 382
     else:
-        centered(name_x, 286, first_name,
-                 fitted(first_name, 54, 28, name_width, True), max_width=name_width)
-        username_y = 365
+        centered(name_x, 278, first_name,
+                 fitted(first_name, 52, 30, name_width, True, 750), max_width=name_width)
+        username_y = 356
 
     username_line = "@" + username.lstrip("@") if username else f"ID {user_id}"
     centered(name_x, username_y, username_line,
-             fitted(username_line, 30, 20, name_width, False),
+             fitted(username_line, 27, 19, name_width, False, 450),
              (177, 187, 200, 255), max_width=name_width)
 
     # Rank name sits in the long, empty centre plate.
     rank_text = rank or "Без ранга"
     centered(540, 655, rank_text,
-             fitted(rank_text, 50, 28, 780, True), max_width=780)
+             fitted(rank_text, 46, 27, 780, True, 700), max_width=780)
 
     # The clean artwork has empty statistic windows; add labels as well as values.
     metrics = (
@@ -302,9 +304,9 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
         (878, "ЛУЧШАЯ СДЕЛКА", f"{fmt(best)} {currency}"),
     )
     for x, label, value in metrics:
-        centered(x, 808, label, fitted(label, 23, 16, 260, True),
+        centered(x, 808, label, fitted(label, 21, 15, 260, True, 600),
                  (165, 174, 188, 255), max_width=260)
-        centered(x, 861, value, fitted(value, 42, 24, 270, True),
+        centered(x, 861, value, fitted(value, 39, 23, 270, True, 750),
                  (247, 248, 251, 255), max_width=270)
 
     # Progress track and caption are kept inside the lower long metal plate.
@@ -320,21 +322,21 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
         if next_name else "100%  ·  Максимальный ранг"
     )
     centered(540, 1034, progress_label,
-             fitted(progress_label, 26, 17, 850, False),
+             fitted(progress_label, 24, 17, 850, False, 500),
              (225, 229, 236, 255), max_width=850)
 
     # Activity progress uses the configured threshold, not a hard-coded seven days.
     required_days = max(1, min(7, int(frame_days)))
     active_days = max(0, min(required_days, int(days)))
     centered(
-        540, 1112, f"АКТИВНОСТЬ  ·  {active_days} ИЗ {required_days} ДНЕЙ",
-        fitted("АКТИВНОСТЬ  ·  0 ИЗ 3 ДНЕЙ", 22, 16, 650, True),
+        540, 1138, f"АКТИВНОСТЬ  ·  {active_days} ИЗ {required_days} ДНЕЙ",
+        fitted("АКТИВНОСТЬ  ·  0 ИЗ 3 ДНЕЙ", 20, 15, 650, True, 600),
         (180, 188, 201, 255), max_width=650,
     )
     dot_centers = (375, 430, 485, 540, 595, 650, 705)
     for index, x in enumerate(dot_centers):
         if index < active_days:
-            draw.ellipse((x-10, 1150-10, x+10, 1150+10),
+            draw.ellipse((x-9, 1175-9, x+9, 1175+9),
                          fill=(205, 212, 223, 255))
 
     centered(540, 1278, f"TWOROG  /  MEMBER ID  {user_id}",
