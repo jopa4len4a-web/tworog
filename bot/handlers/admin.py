@@ -85,7 +85,7 @@ async def adm_last(cb: CallbackQuery, db: DB):
     t += "\n".join(
         f"<b>#{r['id']}</b> {escape(str(r['bname'] or r['buyer_id']))} ← "
         f"{escape(str(r['sname'] or r['seller_id']))} · "
-        f"<b>{money(r['amount'])}</b>{' ✅' if r['verified'] else ''}"
+        f"<b>{money(r['amount'])}</b>"
         for r in rows
     ) or "<i>пусто</i>"
     updated = await edit_text(
