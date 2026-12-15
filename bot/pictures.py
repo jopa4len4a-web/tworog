@@ -272,7 +272,7 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
 
     # Progress is a slim fill inside the long lower frame, with its label beneath.
     ratio = max(0.0, min(1.0, float(progress))) if next_name else 1.0
-    left, right, bar_y = 140, 940, 1040
+    left, right, bar_y = 140, 940, 982
     draw.line((left, bar_y, right, bar_y), fill=(73, 78, 88, 220), width=10)
     if ratio > 0:
         draw.line((left, bar_y, left + int((right-left)*ratio), bar_y),
@@ -281,7 +281,7 @@ def render_profile_template(*, user_id, name, username, rank, orders, turnover, 
         f"{round(ratio*100)}%  ·  До следующего ранга: {next_name}"
         if next_name else "100%  ·  Максимальный ранг"
     )
-    centered_at(540, 1100, progress_label,
+    centered_at(540, 1020, progress_label,
                 fit_font(progress_label, 24, 18, 850, False),
                 (220, 225, 233, 255), max_width=850)
 
