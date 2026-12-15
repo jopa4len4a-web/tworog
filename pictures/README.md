@@ -1,23 +1,9 @@
 # TWOROG raster card assets
 
-All card artwork in this folder is stored as PNG. The profile artwork is a dynamic 1080×1350 (4:5) background: the bot inserts the avatar, two-line display name, username, rank, metrics, progress and active-day markers into the reserved zones.
+PNG artwork is composed in two ways:
 
-The remaining files are finished compositions. Their large titles, labels, symbols and decorative elements are already part of the PNG, so the renderer must not paint a second title over them. Dynamic details and long text stay in Telegram's caption/message.
+- **Dynamic title backgrounds:** `header.png`, `stats_card.png`, `achievements.png`, `notification_card.png`, `gift_card.png`, and `giveaway_card.png`. Each has its own documented title position in `bot/pictures.py`; the renderer adds exactly one fitted title. The rest of the message stays in Telegram.
+- **Finished compositions:** `success_card.png`, `error_card.png`, `empty_state.png`, `rank_up_card.png`, and `loading_card.png`. Their large lettering and decorative elements are already baked into the PNG; do not draw another title over them.
+- **Structured artwork:** `profile_card.png` is a dynamic 1080×1350 (4:5) member profile with reserved zones for avatar, stacked name, username, rank, metric labels and values, progress, activity and member ID. `order_card.png` has fixed labels and empty fields; it is intentionally not selected by the current generic message renderer until order data can be placed in each field correctly.
 
-| File | Purpose |
-|---|---|
-| `header.png` | Blank 1080×560 heading plate; the bot adds one fitted title |
-| `profile_card.png` | Dynamic member profile, 1080×1350 |
-| `order_card.png` | Order-themed artwork; data stays in Telegram text |
-| `success_card.png` | Finished success artwork |
-| `error_card.png` | Finished error artwork |
-| `empty_state.png` | Finished empty-state artwork |
-| `rank_up_card.png` | Finished rank-up artwork |
-| `loading_card.png` | Finished loading artwork |
-| `achievements.png` | Finished achievements artwork |
-| `notification_card.png` | Finished notification artwork |
-| `gift_card.png` | Finished gift artwork |
-| `giveaway_card.png` | Finished giveaway artwork |
-| `stats_card.png` | Finished statistics artwork |
-
-Do not add runtime text to a finished composition unless the image is intentionally redesigned with a documented empty text area.
+All changing values and long text remain in Telegram's caption/message unless the image has a dedicated, tested layout for them. When changing artwork, update the corresponding renderer layout and regression test together.
