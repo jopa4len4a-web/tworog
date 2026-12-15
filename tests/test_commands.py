@@ -13,7 +13,7 @@ from bot.commands import (
     PRIVATE_COMMANDS,
     install_command_menus,
 )
-from bot.texts import help_text
+from bot.texts import help_text, order_closed_text
 from bot.utils import parse_offer
 
 
@@ -48,6 +48,19 @@ class CommandCatalogTests(unittest.TestCase):
                 self.assertIn(command, body)
         self.assertNotIn("подтверждение сделки", body.lower())
         self.assertNotIn("proof", body.lower())
+
+    def test_order_closure_message_has_no_photo_confirmation_step(self):
+        body = order_closed_text(
+            buyer={"name": "Buyer", "username": "buyer", "user_id": 1},
+            seller={"name": "Seller", "username": "seller", "user_id": 2},
+            amount=25.0,
+            st={"b_orders": 1, "b_sum": 25.0},
+            rank=("Buyer", "Big buyer", 0.5, 25.0, "sum"),
+            ref="-100123:1",
+        )
+        self.assertNotIn("подтверждение", body.lower())
+        self.assertNotIn("фото", body.lower())
+        self.assertIn("Закрыто ордеров", body)
 
     def test_slash_hav_uses_the_same_parser_as_localized_hav(self):
         self.assertEqual(
