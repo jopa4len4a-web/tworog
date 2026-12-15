@@ -81,7 +81,7 @@ def choose_template(title: str, body: str = "") -> str:
     for needles, name in rules:
         if any(needle in value for needle in needles):
             return name
-    if re.search(r"\\b(?:ордер|ордера|ордеров)\\b", value):
+    if re.search(r"\b(?:ордер|ордера|ордеров)\b", value):
         return "order"
     return "header"
 
