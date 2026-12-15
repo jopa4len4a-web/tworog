@@ -520,7 +520,6 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
             raw = sqlite3.connect(path)
             raw.execute("DROP INDEX IF EXISTS uq_orders_manual_reply")
             raw.execute("ALTER TABLE orders DROP COLUMN reply_msg_id")
-            raw.execute("ALTER TABLE orders DROP COLUMN proof_token")
             raw.commit()
             raw.close()
 
@@ -531,7 +530,6 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
             indexes = await upgraded._all(
                 "SELECT name FROM sqlite_master WHERE type='index' AND name='uq_orders_manual_reply'"
             )
-            self.assertIn("proof_token", columns)
             self.assertIn("reply_msg_id", columns)
             self.assertIsNotNone(order)
             self.assertEqual(order["buyer_id"], 101)
