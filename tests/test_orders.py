@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from bot.access import _cache, _locks, admins_of, invalidate_admin_cache, is_seller
 from bot.card import make_card
-from bot.pictures import PICTURES, TEMPLATES, render_picture_card
+from bot.pictures import PICTURES, TEMPLATES, choose_template, render_picture_card
 from bot.db import DB
 from bot.vector import edit_card, edit_text, render_card, render_heading, send_text, _HEADER_MESSAGES
 from bot.fonts import ensure as ensure_font, has_cyrillic
@@ -303,6 +303,15 @@ class CardRenderTests(unittest.TestCase):
                 path = ensure_font(bold=bold)
                 self.assertIsNotNone(path)
                 self.assertTrue(has_cyrillic(path))
+
+    def test_template_routing_uses_heading_not_words_in_message_body(self):
+        self.assertEqual(
+            choose_template("TWOROG · Команды ордерного чата", "Создать позицию"),
+            "header",
+        )
+        self.assertEqual(choose_template("Хав: 4500", "Способ оплаты: любой"), "header")
+        self.assertEqual(choose_template("Сделка успешно завершена"), "success")
+        self.assertEqual(choose_template("Ошибка"), "error")
 
     def test_finished_templates_are_not_overprinted_with_duplicate_titles(self):
         for template in ("order", "success", "error", "empty", "rank_up",
