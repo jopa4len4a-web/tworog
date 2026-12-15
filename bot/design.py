@@ -326,7 +326,7 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
     # Верхняя часть: аватар слева, данные участника справа.
     c.text((70, 91), "TWOROG", 22, fill=(229, 232, 238), spacing=4.2)
     c.text((1010, 91), "MEMBER PROFILE", 13, fill=(135, 145, 160), anchor="r", spacing=2.1, bold=False)
-    d.line((70, 118, 1010, 118), fill=(155, 164, 178, 80), width=c.s(1))
+    d.line((c.s(70), c.s(118), c.s(1010), c.s(118)), fill=(155, 164, 178, 80), width=c.s(1))
     cx, cy, avd = 235, 305, 268
     c.glow((cx-155, cy-155, cx+155, cy+155), (185, 196, 211), 48, 34)
     c.circle_slab(cx, cy, 304, top=(226, 231, 239), bottom=(51, 57, 67), depth=1.2)
@@ -358,7 +358,7 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
     if username:
         un, usz = c.fit("@"+username, 29, 560, bold=False, min_size=20)
         c.text((432, 326), un, usz, fill=(165, 173, 185), bold=False)
-    d.line((430, 356, 1000, 356), fill=(145, 154, 168, 70), width=c.s(1))
+    d.line((c.s(430), c.s(356), c.s(1000), c.s(356)), fill=(145, 154, 168, 70), width=c.s(1))
     c.text((432, 397), "УЧАСТНИК TWOROG", 13, fill=(126, 138, 155), spacing=2.0, bold=False)
     c.text((432, 439), f"ID  {user_id}", 20, fill=(216, 221, 229), spacing=.8, bold=False)
     # Ранг — отдельная металлическая плашка.
@@ -370,8 +370,8 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
     rt, rsz = c.fit(rank or "Без ранга", 31, 350, min_size=21)
     c.text((405, 546), rt, rsz, fill=(244, 246, 249))
     # Заголовок статистики.
-    d.line((70, 625, 260, 625), fill=(160, 169, 183, 105), width=c.s(1))
-    d.line((820, 625, 1010, 625), fill=(160, 169, 183, 105), width=c.s(1))
+    d.line((c.s(70), c.s(625), c.s(260), c.s(625)), fill=(160, 169, 183, 105), width=c.s(1))
+    d.line((c.s(820), c.s(625), c.s(1010), c.s(625)), fill=(160, 169, 183, 105), width=c.s(1))
     c.text((540, 633), "АКТИВНОСТЬ ПРОФИЛЯ", 22, fill=(211, 216, 224), anchor="m", spacing=2.6)
     # Три статистические ячейки с читаемыми значениями.
     gap, left, cellw = 18, 62, (956-36)/3
@@ -415,7 +415,7 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
                       bottom=(116, 126, 141) if active else (31, 34, 40),
                       shadow=False, gloss=.15)
     # Нижняя подпись и ID.
-    d.line((70, 1250, 1010, 1250), fill=(135, 145, 159, 65), width=c.s(1))
+    d.line((c.s(70), c.s(1250), c.s(1010), c.s(1250)), fill=(135, 145, 159, 65), width=c.s(1))
     c.text((72, 1290), "TWOROG  /  PRIVATE ORDER SYSTEM", 13,
            fill=(135, 145, 159), spacing=1.8, bold=False)
     c.text((1008, 1290), f"ID  {user_id}", 13, fill=(135, 145, 159),
