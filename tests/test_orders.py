@@ -311,7 +311,7 @@ class CardRenderTests(unittest.TestCase):
         )
         image = Image.open(BytesIO(raw))
         self.assertEqual(image.format, "PNG")
-        self.assertEqual(image.size, (1200, 660))
+        self.assertEqual(image.size, (1080, 1350))
 
 
 class OfferParserTests(unittest.TestCase):
