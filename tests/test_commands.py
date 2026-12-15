@@ -38,7 +38,7 @@ class CommandCatalogTests(unittest.TestCase):
             {"admin", "cancel", "setrank", "genemoji"},
         )
 
-    def test_help_mentions_group_commands_and_personal_proof_flow(self):
+    def test_help_mentions_group_commands_without_proof_flow(self):
         body = help_text(60)
         for command in (
             "/hav", "/profile", "/status", "/top", "/stats", "/offers",
@@ -46,8 +46,8 @@ class CommandCatalogTests(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.assertIn(command, body)
-        self.assertIn("персональную кнопку", body)
-        self.assertNotIn("/proof", body)
+        self.assertNotIn("подтверждение сделки", body.lower())
+        self.assertNotIn("proof", body.lower())
 
     def test_slash_hav_uses_the_same_parser_as_localized_hav(self):
         self.assertEqual(
