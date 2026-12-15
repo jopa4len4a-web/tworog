@@ -62,7 +62,9 @@ def plain_text(value: str) -> str:
 
 
 def choose_template(title: str, body: str = "") -> str:
-    value = f"{title} {body}".casefold()
+    # Select artwork from the heading only. Looking into the body caused unrelated
+    # help/admin messages mentioning "ордера" or "позиции" to become order cards.
+    value = plain_text(title).casefold()
     rules = (
         (("розыгрыш", "победител", "участник розыгрыша"), "giveaway"),
         (("подарок", "gift"), "gift"),
@@ -74,11 +76,13 @@ def choose_template(title: str, body: str = "") -> str:
         (("уведомлен", "оповещен"), "notification"),
         (("загрузка", "подождите"), "loading"),
         (("пока пусто", "нет открытых", "список пуст"), "empty"),
-        (("ордер", "хав:", "позици", "активные хавы"), "order"),
+        (("хав:", "активные хавы", "последние ордера", "активные ордера"), "order"),
     )
     for needles, name in rules:
         if any(needle in value for needle in needles):
             return name
+    if re.search(r"\\b(?:ордер|ордера|ордеров)\\b", value):
+        return "order"
     return "header"
 
 
