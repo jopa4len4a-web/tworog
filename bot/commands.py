@@ -30,9 +30,8 @@ MODERATION_COMMANDS = [
 ]
 
 PRIVATE_COMMANDS = [
-    ("start", "Открыть бота и отправить proof"),
+    ("start", "Открыть бота"),
     ("help", "Справка и инструкции"),
-    ("proof", "Инструкция: фото proof с подписью"),
 ]
 
 OWNER_COMMANDS = [
