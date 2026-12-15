@@ -304,6 +304,15 @@ class CardRenderTests(unittest.TestCase):
                 self.assertIsNotNone(path)
                 self.assertTrue(has_cyrillic(path))
 
+    def test_blank_header_gets_one_dynamic_title(self):
+        with Image.open(PICTURES / TEMPLATES["header"]) as source:
+            original = source.convert("RGB")
+        rendered = render_picture_card("header", "TWOROG · Тест", "")
+        self.assertIsNotNone(rendered)
+        with Image.open(BytesIO(rendered)) as result:
+            self.assertEqual(result.size, original.size)
+            self.assertIsNotNone(ImageChops.difference(original, result).getbbox())
+
     def test_template_routing_uses_heading_not_words_in_message_body(self):
         self.assertEqual(
             choose_template("TWOROG · Команды ордерного чата", "Создать позицию"),
