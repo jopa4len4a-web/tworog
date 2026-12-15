@@ -99,10 +99,12 @@ async def _send_split(bot, chat_id: int, text: str, reply_markup=None,
         if png is not None:
             header = await bot.send_photo(
                 chat_id, BufferedInputFile(png, "tworog-card.png"),
-                reply_markup=reply_markup if body_units <= 900 else None,
+                caption=body if body_units <= 1024 else None,
+                parse_mode="HTML" if body and body_units <= 1024 else None,
+                reply_markup=reply_markup if body_units <= 1024 else None,
                 reply_to_message_id=reply_to_message_id
             )
-            if body_units <= 900:
+            if body_units <= 1024:
                 _remember_header(chat_id, header.message_id, header.message_id)
                 return header
             message = await bot.send_message(
@@ -174,7 +176,7 @@ async def edit_text(bot, chat_id: int, message_id: int, text: str, reply_markup=
             use_raster_template = False
         else:
             use_raster_template = True
-        caption_text = None if use_raster_template else (
+        caption_text = (
             (body if heading else text) if header_id == message_id else None
         )
         if use_raster_template and len((body if heading else text).encode("utf-16-le")) // 2 > 900:
