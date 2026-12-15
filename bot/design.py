@@ -230,8 +230,6 @@ class Canvas:
 
 def _grain(c: Canvas, strength: float = 0.035, seed: int = 23):
     """Fine photographic grain, generated small and enlarged to keep rendering cheap."""
-    import random
-    random.seed(seed)
     small = Image.effect_noise((max(1, c.w // 3), max(1, c.h // 3)), 24)
     noise = small.resize(c.im.size, Image.Resampling.BILINEAR).convert("RGB")
     base = c.im.convert("RGB")
