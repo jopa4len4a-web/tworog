@@ -17,7 +17,6 @@ class Config:
     token: str
     chat_ids: list[int]
     admin_ids: list[int]
-    proof_chat_id: int | None
     offer_ttl_min: int
     tz: str
     db_path: str
@@ -27,7 +26,6 @@ cfg = Config(
     token=os.getenv("BOT_TOKEN", ""),
     chat_ids=[c for c in _ints(os.getenv("CHAT_IDS") or os.getenv("CHAT_ID") or "") if c != 0],
     admin_ids=_ints(os.getenv("ADMIN_IDS", "")),
-    proof_chat_id=int(os.getenv("PROOF_CHAT_ID")) if os.getenv("PROOF_CHAT_ID") else None,
     offer_ttl_min=int(os.getenv("OFFER_TTL_MIN", "60")),
     tz=os.getenv("TZ", "Europe/Moscow"),
     db_path=os.getenv("DB_PATH", "data/bot.db"),
