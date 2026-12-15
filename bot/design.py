@@ -345,7 +345,7 @@ def render_profile(*, user_id, name, username, rank, orders, turnover, best, day
 
     # правая колонка
     x0, x1 = 470, 1112
-    c.text((x0, 92), "TWARAGA  /  ПРОФИЛЬ", 18, fill=MUTED, spacing=3.5)
+    c.text((x0, 92), "TWOROG  /  ПРОФИЛЬ", 18, fill=MUTED, spacing=3.5)
     nm, nsize = c.fit(name or "Участник", 66, x1 - x0, min_size=36)
     c.text((x0, 160), nm, nsize, fill=INK, shadow=(7, 9, 12))
     if username:
