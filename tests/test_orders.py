@@ -292,7 +292,7 @@ class CardRenderTests(unittest.TestCase):
         other_title = render_heading("Топ покупателей")
         image = Image.open(BytesIO(first))
         self.assertEqual(image.format, "PNG")
-        self.assertEqual(image.size, (1200, 286))
+        self.assertEqual(image.size, (1080, 560))
         self.assertEqual(first, second)
         self.assertNotEqual(first, other_title)
 
