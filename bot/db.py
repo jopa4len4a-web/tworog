@@ -17,8 +17,7 @@ CREATE INDEX IF NOT EXISTS ix_off_bot ON offers(chat_id, bot_msg_id);
 CREATE INDEX IF NOT EXISTS ix_off_chat_status_expiry ON offers(chat_id, status, expires_at, id);
 CREATE TABLE IF NOT EXISTS orders(
   id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, offer_id INTEGER, buyer_id INTEGER,
-  seller_id INTEGER, amount REAL, closed_at INTEGER, verified INTEGER DEFAULT 0,
-  proof_file_id TEXT, proof_token TEXT, reply_msg_id INTEGER, status TEXT DEFAULT 'ok');
+  seller_id INTEGER, amount REAL, closed_at INTEGER, reply_msg_id INTEGER, status TEXT DEFAULT 'ok');
 CREATE INDEX IF NOT EXISTS ix_ord_buyer ON orders(buyer_id);
 CREATE INDEX IF NOT EXISTS ix_ord_seller ON orders(seller_id);
 CREATE INDEX IF NOT EXISTS ix_ord_time ON orders(closed_at);
@@ -47,10 +46,8 @@ class DB:
         # автоматически оставляет режим MEMORY, что удобно для тестов.
         await self.c.execute("PRAGMA journal_mode=WAL")
         await self.c.executescript(SCHEMA)
-        # Add the review token to existing databases without dropping user data.
+        # Add the reply reference to existing databases without dropping user data.
         columns = {row["name"] for row in await self._all("PRAGMA table_info(orders)")}
-        if "proof_token" not in columns:
-            await self.c.execute("ALTER TABLE orders ADD COLUMN proof_token TEXT")
         if "reply_msg_id" not in columns:
             await self.c.execute("ALTER TABLE orders ADD COLUMN reply_msg_id INTEGER")
         # Обновляем старую версию индекса, не блокируя повтор после отменённого ордера.
