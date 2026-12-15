@@ -252,7 +252,7 @@ def _wrap(c: Canvas, title: str, size: int, maxw: int):
 
 def render_heading(title: str, eyebrow: str = "TWOROG  /  ORDER DESK") -> bytes:
     """Баннер 1200×280: выпуклая плита, утопленный «экран», медальон TW, заголовок с тиснением."""
-    W, H = 1200, 280
+    W, H = 1200, 286
     title = title or "TWOROG"
     c = Canvas(W, H, (20, 23, 28), (9, 10, 13))
     c.glow((-200, -260, 640, 300), (150, 166, 190), 46, 80)
