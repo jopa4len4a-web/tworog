@@ -12,7 +12,9 @@ router.message.filter(F.chat.type == "private")
 
 
 @router.message(CommandStart())
-async def start(m: Message):
+async def start(m: Message, db):
+    if m.from_user:
+        await db.upsert_user(m.from_user.id, m.from_user.username, m.from_user.full_name)
     await answer_text(
         m,
         f"{e('shield')} <b>Привет!</b> Я веду ордера в чате: принимаю позиции, "
