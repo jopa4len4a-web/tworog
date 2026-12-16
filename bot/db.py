@@ -4,7 +4,8 @@ import time
 
 import aiosqlite
 
-from .utils import day_str
+from .utils import RANKS, day_str
+from .config import cfg
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(
@@ -26,6 +27,9 @@ CREATE TABLE IF NOT EXISTS active_days(user_id INTEGER, day TEXT, PRIMARY KEY(us
 CREATE TABLE IF NOT EXISTS mod_actions(
   id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, target_id INTEGER, admin_id INTEGER,
   action TEXT, reason TEXT, minutes INTEGER, ts INTEGER);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS owners(
+  user_id INTEGER PRIMARY KEY, username TEXT, added_by INTEGER, created_at INTEGER NOT NULL);
 """
 
 
@@ -46,6 +50,17 @@ class DB:
         # автоматически оставляет режим MEMORY, что удобно для тестов.
         await self.c.execute("PRAGMA journal_mode=WAL")
         await self.c.executescript(SCHEMA)
+        await self.c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('chat_id','0')")
+        default_ranks = [{"name": n, "kind": k, "threshold": v} for n, k, v in RANKS]
+        await self.c.execute(
+            "INSERT OR IGNORE INTO settings(key,value) VALUES('rank_config',?)",
+            (json.dumps(default_ranks, ensure_ascii=False),)
+        )
+        for owner_id in cfg.admin_ids:
+            await self.c.execute(
+                "INSERT OR IGNORE INTO owners(user_id,username,added_by,created_at) VALUES(?,?,?,?)",
+                (owner_id, None, owner_id, int(time.time()))
+            )
         # Add the reply reference to existing databases without dropping user data.
         columns = {row["name"] for row in await self._all("PRAGMA table_info(orders)")}
         if "reply_msg_id" not in columns:
@@ -90,7 +105,67 @@ class DB:
                 "INSERT INTO users(user_id,username,name,first_seen) VALUES(?,?,?,?) "
                 "ON CONFLICT(user_id) DO UPDATE SET username=excluded.username, name=excluded.name",
                 (uid, username, name, int(time.time())))
+            await self.c.execute(
+                "UPDATE owners SET username=? WHERE user_id=?",
+                (username, uid)
+            )
             await self.c.commit()
+
+    async def get_setting(self, key: str, default: str = ""):
+        row = await self._one("SELECT value FROM settings WHERE key=?", (key,))
+        return row["value"] if row else default
+
+    async def set_setting(self, key: str, value):
+        async with self._lock:
+            await self.c.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (key, str(value))
+            )
+            await self.c.commit()
+
+    async def get_ranks(self):
+        raw = await self.get_setting("rank_config", "")
+        try:
+            items = json.loads(raw)
+            ranks = [(str(x["name"]), str(x["kind"]), float(x["threshold"])) for x in items]
+            if ranks and all(kind in ("order", "turn") and threshold > 0 for _, kind, threshold in ranks):
+                return ranks
+        except (ValueError, TypeError, KeyError):
+            pass
+        return list(RANKS)
+
+    async def set_ranks(self, ranks):
+        payload = [{"name": name, "kind": kind, "threshold": float(threshold)}
+                   for name, kind, threshold in ranks]
+        await self.set_setting("rank_config", json.dumps(payload, ensure_ascii=False))
+
+    async def is_owner(self, user_id: int) -> bool:
+        row = await self._one("SELECT 1 FROM owners WHERE user_id=?", (user_id,))
+        return row is not None or user_id in cfg.admin_ids
+
+    async def add_owner(self, user_id: int, username: str | None, added_by: int):
+        async with self._lock:
+            await self.c.execute(
+                "INSERT OR IGNORE INTO owners(user_id,username,added_by,created_at) VALUES(?,?,?,?)",
+                (user_id, username, added_by, int(time.time()))
+            )
+            await self.c.commit()
+            return self.c.total_changes > 0
+
+    async def remove_owner(self, user_id: int):
+        if user_id in cfg.admin_ids:
+            return False
+        async with self._lock:
+            cur = await self.c.execute("DELETE FROM owners WHERE user_id=?", (user_id,))
+            await self.c.commit()
+            return cur.rowcount > 0
+
+    async def list_owners(self):
+        return await self._all(
+            "SELECT o.user_id, COALESCE(u.username,o.username) username, u.name "
+            "FROM owners o LEFT JOIN users u ON u.user_id=o.user_id ORDER BY o.created_at,o.user_id"
+        )
 
     async def get_user(self, uid: int):
         return await self._one("SELECT * FROM users WHERE user_id=?", (uid,))
