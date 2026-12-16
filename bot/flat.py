@@ -1,4 +1,4 @@
-"""TWARAGA · плоские «стикерные» карточки 1500×560 (чёрные и светлые, серебро + чёрный контур).
+"""TWARAGA · плоские «стикерные» карточки с компактной шириной (чёрные и светлые, серебро + чёрный контур).
 
 На картинке только визуал: бренд, метка раздела, крупный заголовок и иллюстрация.
 Подзаголовок и команды остаются обычным текстом под карточкой в Telegram.
@@ -500,7 +500,7 @@ def _finish(img: Image.Image, text_cv: Cv, art_cv: Cv | None) -> bytes:
         img.alpha_composite(part)
     img.alpha_composite(text_cv.im.resize((W, H), Image.Resampling.LANCZOS))
     out = io.BytesIO()
-    img.convert("RGB").save(out, "PNG", compress_level=6)
+    img.resize((1400, H), Image.Resampling.LANCZOS).convert("RGB").save(out, "PNG", compress_level=6)
     return out.getvalue()
 
 
