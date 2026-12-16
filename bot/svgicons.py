@@ -39,7 +39,7 @@ GLYPHS = {
     "coin": ('<circle cx="64" cy="64" r="34" fill="none" stroke="{P}" stroke-width="9"/>'
              '<circle cx="64" cy="64" r="13" fill="{P}"/>'),
     "usdt": ('<circle cx="64" cy="64" r="36" fill="none" stroke="{P}" stroke-width="8"/>'
-             + _stroke("M47 49 H81 M64 49 V86", 9)),
+             '<text x="64" y="88" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-size="76" font-weight="800" fill="{P}">$</text>'),
     # Призовые места: металлические медали с отдельным цветом и номером.
     "place1": ('<path d="M45 22 L64 49 L83 22 L77 57 H51 Z" fill="#d7a83e" stroke="#f5d77d" stroke-width="3"/>'
                '<path d="M48 91 L54 67 H74 L80 91 L64 82 Z" fill="#a97820"/>'
