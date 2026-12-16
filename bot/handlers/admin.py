@@ -125,7 +125,7 @@ async def adm_last(cb: CallbackQuery, db: DB):
 @router.callback_query(F.data == "adm:chat")
 async def adm_chat(cb: CallbackQuery, db: DB):
     current = await db.get_setting("chat_id", "0")
-    body = (f"{⚙️} <b>Рабочий чат</b>\n\n"
+    body = ("⚙️ <b>Рабочий чат</b>\n\n"
             f"Сейчас: <code>{escape(current)}</code>\n"
             "Нажми кнопку и отправь ID группы или супергруппы, например <code>-1001234567890</code>. "
             "Бот проверит, что чат доступен.")
