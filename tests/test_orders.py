@@ -18,7 +18,7 @@ from bot.vector import (edit_card, edit_text, render_card, render_heading, send_
                         _HEADER_MESSAGES)
 from bot.fonts import ensure as ensure_font, has_cyrillic
 from bot import fonts, svgicons
-from bot.utils import paginate_text_blocks, parse_close, parse_offer
+from bot.utils import paginate_text_blocks, parse_close, parse_offer, rank_for
 from scripts.backup_db import create_backup
 from scripts.backup_loop import backup_once
 
@@ -634,6 +634,35 @@ class OrderDatabaseTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIn("status='ok'", index["sql"].lower())
             await upgraded.close()
+
+    async def test_chat_and_rank_settings_persist_in_database(self):
+        await self.db.set_setting("chat_id", -100123456789)
+        self.assertEqual(await self.db.get_setting("chat_id"), "-100123456789")
+
+        ranks = await self.db.get_ranks()
+        ranks[0] = ("Новичок", "order", 75)
+        ranks[1] = ("Постоянный", "turn", 300)
+        await self.db.set_ranks(ranks)
+        saved = await self.db.get_ranks()
+        self.assertEqual(saved[0], ("Новичок", "order", 75.0))
+        self.assertEqual(saved[1], ("Постоянный", "turn", 300.0))
+
+    async def test_owner_is_stored_by_id_and_can_be_removed(self):
+        await self.db.upsert_user(777, "stable_name", "Test Owner")
+        self.assertTrue(await self.db.add_owner(777, "stable_name", 111))
+        self.assertTrue(await self.db.is_owner(777))
+        await self.db.upsert_user(777, "new_username", "Test Owner")
+        owners = await self.db.list_owners()
+        owner = next(row for row in owners if row["user_id"] == 777)
+        self.assertEqual(owner["username"], "new_username")
+        self.assertTrue(await self.db.remove_owner(777))
+        self.assertFalse(await self.db.is_owner(777))
+
+    async def test_custom_rank_thresholds_are_used(self):
+        ranks = [("Starter", "order", 75), ("Regular", "turn", 300)]
+        self.assertEqual(rank_for(74, 0, ranks=ranks)[0], "Участник")
+        self.assertEqual(rank_for(75, 0, ranks=ranks)[0], "Starter")
+        self.assertEqual(rank_for(75, 300, ranks=ranks)[0], "Regular")
 
     async def test_manual_order_does_not_require_an_active_offer(self):
         order_id = await self.db.create_manual_order(
