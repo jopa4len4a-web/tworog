@@ -60,6 +60,7 @@ class CommandCatalogTests(unittest.TestCase):
         self.assertNotIn("подтверждение", body.lower())
         self.assertNotIn("фото", body.lower())
         self.assertIn("Закрыто ордеров", body)
+        self.assertIn("Buyer: <code>+25$</code>", body)
 
     def test_slash_hav_uses_the_same_parser_as_localized_hav(self):
         self.assertEqual(
