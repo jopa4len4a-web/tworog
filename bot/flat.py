@@ -503,8 +503,8 @@ def _finish(img: Image.Image, text_cv: Cv, art_cv: Cv | None) -> bytes:
         foreground.alpha_composite(part)
     foreground.alpha_composite(text_cv.im.resize((W, H), Image.Resampling.LANCZOS))
 
-    scale = 1400 / W
-    fitted_size = (1400, round(H * scale))
+    scale = 1320 / W
+    fitted_size = (1320, round(H * scale))
     fitted = foreground.resize(fitted_size, Image.Resampling.LANCZOS)
     x = (W - fitted.width) // 2
     y = (H - fitted.height) // 2
