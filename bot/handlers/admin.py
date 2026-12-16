@@ -12,6 +12,7 @@ from ..db import DB
 from ..emoji import e
 from ..texts import handle, name_of, stats_text
 from ..utils import money, period_since, fmt
+from ..commands import install_owner_menu, install_private_menu
 
 router = Router()
 
@@ -218,6 +219,7 @@ async def adm_owner_remove(cb: CallbackQuery, db: DB):
     if not await db.remove_owner(uid):
         await cb.answer("Этот владелец закреплён через ADMIN_IDS или уже удалён.", show_alert=True)
         return
+    await install_private_menu(cb.bot, uid)
     await cb.answer("Владелец удалён.")
     await adm_owners_refresh(cb, db)
 
@@ -356,6 +358,7 @@ async def pending_text(m: Message, db: DB, bot: Bot):
                 "Пусть этот человек сначала нажмёт /start у бота или напишет в рабочем чате, затем повтори @username."
             )
         await db.add_owner(user["user_id"], user["username"], m.from_user.id)
+        await install_owner_menu(bot, user["user_id"])
         PENDING_INPUT.pop(m.from_user.id, None)
         await answer_text(m, f"{e('check')} Владелец добавлен: {name_of(user)} · <code>{user['user_id']}</code>")
         return await adm_owners_from_message(m, db)
