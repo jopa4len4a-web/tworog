@@ -44,35 +44,36 @@ def offer_text(positions, ttl_min: int, status: str = "open", order_id: int | No
 
 
 # ---------- закрытие ордера ----------
-def _next_line(nxt, left, kind) -> str:
+def _next_line(nxt, left, kind, first_order_threshold=None) -> str:
     if not nxt:
         return ""
     if kind == "order":
-        detail = f"нужен ордер от {fmt(RANKS[0][2], 0)} {CURRENCY}"
+        threshold = RANKS[0][2] if first_order_threshold is None else first_order_threshold
+        detail = f"нужен ордер от {fmt(threshold, 0)} {CURRENCY}"
     else:
         detail = f"осталось {money(left)}"
     return f"{e('chart')} Следующий ранг — <b>{escape(nxt)}</b>: {detail}\n"
 
 
-def order_closed_text(*, buyer, seller, amount: float, st: dict, rank) -> str:
+def order_closed_text(*, buyer, seller, amount: float, st: dict, rank, first_order_threshold=None) -> str:
     name, nxt, prog, left, kind = rank
     t = (f"{e('coin')} <b>{name_of(buyer)}</b>  <code>+{fmt(amount)}</code>\n"
          f"<blockquote>{e('usdt')} {handle(seller)} — начислено <b>{money(amount)}</b></blockquote>\n"
          f"{e('star')} Статус: <u>{escape(name)}</u>\n"
          f"{e('list')} Закрыто ордеров: <b>{st['b_orders']}</b>\n"
          f"{e('card')} Сумма ордеров: <b>{money(st['b_sum'])}</b>\n")
-    t += _next_line(nxt, left, kind)
+    t += _next_line(nxt, left, kind, first_order_threshold)
     return t
 
 
-def status_text(st: dict, rank) -> str:
+def status_text(st: dict, rank, first_order_threshold=None) -> str:
     name, nxt, prog, left, kind = rank
     t = (f"{e('star')} <u>ВАШ СТАТУС: {escape(name)}</u>\n"
          f"<blockquote>{e('usdt')} Закрыто всего: <b>{money(st['b_sum'])}</b>\n"
          f"{e('trophy')} Лучший ордер: <b>{money(st['b_max'])}</b>\n")
     if nxt:
         t += (f"{e('crown')} До {escape(nxt)}: " +
-              (f"нужен ордер от <b>{fmt(RANKS[0][2], 0)} {CURRENCY}</b></blockquote>" if kind == "order"
+              (f"нужен ордер от <b>{fmt(RANKS[0][2] if first_order_threshold is None else first_order_threshold, 0)} {CURRENCY}</b></blockquote>" if kind == "order"
                else f"осталось <b>{money(left)}</b></blockquote>"))
     else:
         t += f"{e('crown')} Максимальный статус</blockquote>"
