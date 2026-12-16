@@ -19,7 +19,7 @@ def fmt(x: float, nd: int = 2) -> str:
 
 def money(x: float) -> str:
     """Сумма в USDT."""
-    return f"{fmt(x)} {e('usdt')} {CURRENCY}"
+    return f"{fmt(x)} {e('usdt')}"
 
 
 def rub(x: float) -> str:
