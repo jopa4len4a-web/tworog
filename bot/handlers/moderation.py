@@ -11,9 +11,10 @@ from ..access import can_restrict
 from ..db import DB
 from ..emoji import e
 from ..utils import fmt_minutes, parse_duration
-from .group import AllowedChat
+from .group import AllowedChat, RegisterUserMiddleware
 
 router = Router()
+router.message.outer_middleware(RegisterUserMiddleware())
 router.message.filter(AllowedChat())
 
 MAX_MINUTES = 366 * 1440           # дольше — Telegram считает бессрочным
