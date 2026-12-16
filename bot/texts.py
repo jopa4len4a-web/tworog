@@ -57,7 +57,7 @@ def _next_line(nxt, left, kind, first_order_threshold=None) -> str:
 
 def order_closed_text(*, buyer, seller, amount: float, st: dict, rank, first_order_threshold=None) -> str:
     name, nxt, prog, left, kind = rank
-    t = (f"{e('coin')} <b>{name_of(buyer)}</b>  <code>+{fmt(amount)}</code>\n"
+    t = (f"{e('coin')} <b>{name_of(buyer)}</b>: <code>+{fmt(amount)}$</code>\n"
          f"<blockquote>{e('usdt')} {handle(seller)} — начислено <b>{money(amount)}</b></blockquote>\n"
          f"{e('star')} Статус: <u>{escape(name)}</u>\n"
          f"{e('list')} Закрыто ордеров: <b>{st['b_orders']}</b>\n"
