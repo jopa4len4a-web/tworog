@@ -1,12 +1,11 @@
 """Команды пользователей — русскими словами и без «/»: я, профиль, статус, топ, стата, помощь."""
 import asyncio
-from ..vector import edit_text, send_card, send_text
-import io
+from ..vector import answer_photo, edit_text, send_card, send_text
 import re
 
 from aiogram import Bot, F, Router
 from aiogram.filters import Command
-from aiogram.types import BufferedInputFile, CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from ..card import make_card
@@ -25,19 +24,6 @@ P_STATUS = r"(?i)^\s*(?:статус|мой статус)\s*$"
 P_TOP = r"(?i)^\s*(?:топ|рейтинг)\s*$"
 P_STATS = r"(?i)^\s*(?:стата|статистика)\s*$"
 P_HELP = r"(?i)^\s*(?:помощь|команды|хелп)\s*$"
-
-
-async def avatar_of(bot: Bot, uid: int) -> bytes | None:
-    try:
-        ph = await bot.get_user_profile_photos(uid, limit=1)
-        if not ph.total_count:
-            return None
-        f = await bot.get_file(ph.photos[0][-1].file_id)
-        buf = io.BytesIO()
-        await bot.download_file(f.file_path, buf)
-        return buf.getvalue()
-    except Exception:
-        return None
 
 
 async def _target_row(m: Message, db: DB):
@@ -67,14 +53,15 @@ async def cmd_profile(m: Message, bot: Bot, db: DB):
     rank = rank_for(st["b_max"], st["b_sum"], row["rank_override"])
     caption = profile_caption(row, st, rank)
     try:
+        # Приветственная карточка; вся инфа о профиле — подписью к этой же карточке.
         png = await asyncio.to_thread(
             make_card, user_id=row["user_id"], name=row["name"] or row["username"] or str(row["user_id"]),
             username=row["username"], rank=rank[0], orders=st["b_orders"], turnover=st["b_sum"],
-            best=st["b_max"], days=st["days"], avatar=await avatar_of(bot, row["user_id"]),
+            best=st["b_max"], days=st["days"], avatar=None,
             next_name=rank[1], progress=rank[2])
     except Exception:                                   # нет шрифта/Pillow — отвечаем хотя бы текстом
         return await send_text(m, caption)
-    await m.reply_photo(BufferedInputFile(png, "profile.png"))
+    await answer_photo(m, png, caption)
 
 
 @router.message(Command("status"))

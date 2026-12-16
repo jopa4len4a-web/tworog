@@ -1,8 +1,8 @@
-"""Карточки TWARAGA: плоские стикерные карточки 1800×560 (flat.py), профиль — plate.py.
+"""Карточки TWARAGA: плоские стикерные карточки (flat.py), приветствие профиля — flat.render_profile.
 
-PNG из pictures/ не используются. На картинке только визуал (бренд, метка, заголовок,
-иллюстрация); весь остальной текст остаётся подписью под карточкой в Telegram.
-При любой ошибке возвращается None, и vector.py откатывается на старый рендер из design.py.
+PNG из pictures/ не используются. На картинке только визуал (бренд, метка, заголовок, иллюстрация);
+весь остальной текст идёт подписью к этой же карточке в одном сообщении.
+При любой ошибке рендера возвращается None — вызывающий код отправит текст без картинки.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import html
 import re
 from html.parser import HTMLParser
 
-from . import flat, plate
+from . import flat
 
 TEMPLATES = {name: name for name in flat.TEMPLATES}
 
@@ -52,9 +52,9 @@ def choose_template(title: str, body: str = "") -> str:
         (("ошибка", "не удалось", "отклон", "не найден", "ошибоч"), "error"),
         (("закрыть ордер", "закрытие ордера"), "close"),
         (("успеш", "сделка завершена", "закрыто ордеров", "начислено"), "success"),
-        (("статистика", "топ покупателей", "топ селлеров", "оборот чата"), "stats"),
-        (("рейтинг",), "top"),
-        (("мой ранг", "ранг"), "rank"),
+        (("рейтинг", "топ покупателей", "топ селлеров"), "top"),
+        (("статистика", "оборот чата"), "stats"),
+        (("мой ранг", "ваш статус", "статус", "ранг"), "rank"),
         (("новая позиция", "новый хав"), "new_offer"),
         (("активные позиции", "мои позиции", "позиции"), "offers"),
         (("калькулятор", "/calc", "×"), "calc"),
@@ -85,6 +85,6 @@ def render_picture_card(template: str, title: str, body: str = "") -> bytes | No
 
 def render_profile_template(**data) -> bytes | None:
     try:
-        return plate.render_profile(**data)
+        return flat.render_profile(**data)
     except Exception:
         return None

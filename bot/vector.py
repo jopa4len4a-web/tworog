@@ -1,6 +1,8 @@
-"""TWOROG message chrome: decorative title banners, native Telegram body text.
+"""TWOROG message chrome: карточка и текст — ОДНО сообщение (карточка + подпись).
 
-Визуал баннера живёт в design.py (объёмный графит); здесь — только отправка/редактирование.
+Визуал карточки живёт в flat.py; здесь — только отправка/редактирование.
+Подпись к фото ограничена 1024 символами: если текст длиннее, он режется по границе строки/слова
+(теги остаются сбалансированными), а продолжение уходит ответом на это же сообщение.
 """
 import asyncio
 import html
@@ -8,8 +10,10 @@ import re
 from collections import OrderedDict
 from html.parser import HTMLParser
 
-from .design import render_heading
+from . import flat
 from .pictures import choose_template, render_picture_card
+
+CAPTION_LIMIT = 1024
 
 
 class _Plain(HTMLParser):
@@ -47,7 +51,7 @@ def _display_text(value: str) -> str:
 def _split_heading(text: str, explicit_title: str | None = None):
     """Only promote an intentional first-line heading; never rasterize message copy."""
     if explicit_title and explicit_title != "Информация":
-        return _display_text(explicit_title) or "TWOROG", text
+        return _display_text(explicit_title) or "TWARAGA", text
     lines = (text or "").splitlines()
     if len(lines) < 2:
         return None, text
@@ -64,9 +68,45 @@ def _split_heading(text: str, explicit_title: str | None = None):
     return title, body
 
 
-# Kept as a compatibility entry point: this is now deliberately a heading-only image.
-def render_card(title: str, body: str = "", eyebrow: str = "TWOROG  /  ORDER DESK") -> bytes:
+def render_heading(title: str, eyebrow: str | None = None) -> bytes:
+    """Карточка только с заголовком (тип подбирается по заголовку)."""
+    shown = _display_text(title) or "TWARAGA"
+    return flat.render_card(choose_template(shown), shown)
+
+
+# Совместимость: раньше рендерила и тело; теперь тело всегда остаётся подписью.
+def render_card(title: str, body: str = "", eyebrow: str | None = None) -> bytes:
     return render_heading(title, eyebrow)
+
+
+# ---------- подпись к карточке ----------
+_TAG = re.compile(r"<(/?)(?:b|strong|i|em|u|ins|s|strike|del|code|pre|a|blockquote|tg-spoiler|tg-emoji|span)\b[^>]*>", re.I)
+
+
+def _units(value: str) -> int:
+    return len(value.encode("utf-16-le")) // 2
+
+
+def _balanced(value: str) -> bool:
+    depth = 0
+    for m in _TAG.finditer(value):
+        depth += -1 if m.group(1) else 1
+        if depth < 0:
+            return False
+    return depth == 0
+
+
+def split_caption(body: str, limit: int = CAPTION_LIMIT) -> tuple[str, str]:
+    """-> (подпись ≤ limit, остаток). Режет по строке, затем по пробелу, не ломая HTML-теги."""
+    body = (body or "").strip()
+    if _units(body) <= limit:
+        return body, ""
+    for sep in ("\n", " "):
+        for m in reversed(list(re.finditer(re.escape(sep), body))):
+            head = body[:m.start()].rstrip()
+            if head and _units(head) <= limit and _balanced(head):
+                return head, body[m.start():].lstrip()
+    return body, ""        # безопасно не режется — отправка упадёт в запасной вариант (чистый текст)
 
 
 _HEADER_MESSAGES: OrderedDict[tuple[int, int], int] = OrderedDict()
@@ -81,66 +121,56 @@ def _remember_header(chat_id: int, body_message_id: int, header_message_id: int)
         _HEADER_MESSAGES.popitem(last=False)
 
 
-async def _send_split(bot, chat_id: int, text: str, reply_markup=None,
-                      reply_to_message_id: int | None = None, title: str | None = None):
+async def _send_photo_card(bot, chat_id: int, png: bytes, body: str, reply_markup=None,
+                           reply_to_message_id: int | None = None):
+    """Фото-карточка с подписью в одном сообщении (+ продолжение ответом, если текст длинный)."""
     from aiogram.types import BufferedInputFile
 
+    head, rest = split_caption(body)
+    header = await bot.send_photo(
+        chat_id, BufferedInputFile(png, "tworog-card.png"),
+        caption=head or None, parse_mode="HTML" if head else None,
+        reply_markup=None if rest else reply_markup,
+        reply_to_message_id=reply_to_message_id
+    )
+    if not rest:
+        _remember_header(chat_id, header.message_id, header.message_id)
+        return header
+    message = await bot.send_message(
+        chat_id, rest, parse_mode="HTML", reply_markup=reply_markup,
+        reply_to_message_id=header.message_id
+    )
+    _remember_header(chat_id, message.message_id, header.message_id)
+    return message
+
+
+async def _send_split(bot, chat_id: int, text: str, reply_markup=None,
+                      reply_to_message_id: int | None = None, title: str | None = None):
     heading, body = _split_heading(text, title)
     if not heading:
         return await bot.send_message(
             chat_id, text, reply_markup=reply_markup,
             reply_to_message_id=reply_to_message_id
         )
-
     try:
-        body_units = len(body.encode("utf-16-le")) // 2
         template = choose_template(heading, body)
         png = await asyncio.to_thread(render_picture_card, template, heading, body)
-        if png is not None:
-            header = await bot.send_photo(
-                chat_id, BufferedInputFile(png, "tworog-card.png"),
-                caption=body if body_units <= 1024 else None,
-                parse_mode="HTML" if body and body_units <= 1024 else None,
-                reply_markup=reply_markup if body_units <= 1024 else None,
-                reply_to_message_id=reply_to_message_id
-            )
-            if body_units <= 1024:
-                _remember_header(chat_id, header.message_id, header.message_id)
-                return header
-            message = await bot.send_message(
-                chat_id, body, parse_mode="HTML", reply_markup=reply_markup,
-                reply_to_message_id=header.message_id
-            )
-            _remember_header(chat_id, message.message_id, header.message_id)
-            return message
-
-        png = await asyncio.to_thread(render_heading, heading)
-        # Legacy fallback while PNG templates are still being uploaded.
-        if body_units <= 1024:
-            header = await bot.send_photo(
-                chat_id, BufferedInputFile(png, "tworog-heading.png"),
-                caption=body or None, parse_mode="HTML" if body else None,
-                reply_markup=reply_markup,
-                reply_to_message_id=reply_to_message_id
-            )
-            _remember_header(chat_id, header.message_id, header.message_id)
-            return header
-        header = await bot.send_photo(
-            chat_id, BufferedInputFile(png, "tworog-heading.png"),
-            reply_to_message_id=reply_to_message_id
-        )
+        if png is None:
+            png = await asyncio.to_thread(render_heading, heading)
+        return await _send_photo_card(bot, chat_id, png, body, reply_markup, reply_to_message_id)
     except Exception:
         return await bot.send_message(
             chat_id, text, reply_markup=reply_markup,
             reply_to_message_id=reply_to_message_id
         )
 
-    message = await bot.send_message(
-        chat_id, body, reply_markup=reply_markup,
-        reply_to_message_id=header.message_id
+
+async def answer_photo(message, png: bytes, body: str, reply_markup=None):
+    """Отправить готовую карточку (например, профиль) вместе с подписью — одним сообщением."""
+    return await _send_photo_card(
+        message.bot, message.chat.id, png, body, reply_markup,
+        reply_to_message_id=message.message_id
     )
-    _remember_header(chat_id, message.message_id, header.message_id)
-    return message
 
 
 async def send_text(message, text: str, reply_markup=None):
@@ -167,66 +197,58 @@ async def edit_text(bot, chat_id: int, message_id: int, text: str, reply_markup=
     if header_id:
         from aiogram.types import BufferedInputFile, InputMediaPhoto
         title = heading or "ОБНОВЛЕНИЕ"
-        template = choose_template(title, body if heading else text)
+        body_text = body if heading else text
         png = await asyncio.to_thread(
-            render_picture_card, template, title, body if heading else text
+            render_picture_card, choose_template(title, body_text), title, body_text
         )
         if png is None:
             png = await asyncio.to_thread(render_heading, title)
-            use_raster_template = False
-        else:
-            use_raster_template = True
-        caption_text = (
-            (body if heading else text) if header_id == message_id else None
-        )
-        if use_raster_template and len((body if heading else text).encode("utf-16-le")) // 2 > 900:
-            from aiogram.types import BufferedInputFile, InputMediaPhoto
+        head, rest = split_caption(body_text)
+
+        def media():
+            return InputMediaPhoto(
+                media=BufferedInputFile(png, "tworog-card.png"),
+                caption=head or None, parse_mode="HTML" if head else None
+            )
+
+        if header_id == message_id:                       # карточка и текст — одно сообщение
+            if not rest:
+                return await bot.edit_message_media(
+                    chat_id=chat_id, message_id=header_id, media=media(),
+                    reply_markup=reply_markup
+                )
             await bot.edit_message_media(
-                chat_id=chat_id, message_id=header_id,
-                media=InputMediaPhoto(media=BufferedInputFile(png, "tworog-card.png")),
-                reply_markup=None
+                chat_id=chat_id, message_id=header_id, media=media(), reply_markup=None
             )
             new_body = await bot.send_message(
-                chat_id, body if heading else text, reply_markup=reply_markup,
-                parse_mode="HTML", reply_to_message_id=header_id
-            )
-            _HEADER_MESSAGES.pop((chat_id, message_id), None)
-            _remember_header(chat_id, new_body.message_id, header_id)
-            return new_body
-        if caption_text is not None and len(caption_text.encode("utf-16-le")) // 2 > 1024:
-            await bot.edit_message_media(
-                chat_id=chat_id, message_id=header_id,
-                media=InputMediaPhoto(
-                    media=BufferedInputFile(png, "tworog-heading.png")
-                ),
-                reply_markup=None
-            )
-            new_body = await bot.send_message(
-                chat_id, body if heading else text, reply_markup=reply_markup,
+                chat_id, rest, parse_mode="HTML", reply_markup=reply_markup,
                 reply_to_message_id=header_id
             )
             _HEADER_MESSAGES.pop((chat_id, message_id), None)
             _remember_header(chat_id, new_body.message_id, header_id)
             return new_body
-        media = InputMediaPhoto(
-            media=BufferedInputFile(png, "tworog-heading.png"),
-            caption=caption_text,
-            parse_mode="HTML" if caption_text else None
-        )
-        if header_id == message_id:
-            return await bot.edit_message_media(
-                chat_id=chat_id, message_id=header_id, media=media,
+
+        if not rest:                                      # продолжение больше не нужно
+            result = await bot.edit_message_media(
+                chat_id=chat_id, message_id=header_id, media=media(),
                 reply_markup=reply_markup
             )
+            try:
+                await bot.delete_message(chat_id, message_id)
+            except Exception:
+                pass
+            _HEADER_MESSAGES.pop((chat_id, message_id), None)
+            _remember_header(chat_id, header_id, header_id)
+            return result
         try:
             await bot.edit_message_media(
-                chat_id=chat_id, message_id=header_id, media=media
+                chat_id=chat_id, message_id=header_id, media=media()
             )
         except Exception:
             pass
         return await bot.edit_message_text(
-            chat_id=chat_id, message_id=message_id,
-            text=body if heading else text, reply_markup=reply_markup
+            chat_id=chat_id, message_id=message_id, text=rest, parse_mode="HTML",
+            reply_markup=reply_markup
         )
 
     try:
@@ -239,22 +261,19 @@ async def edit_text(bot, chat_id: int, message_id: int, text: str, reply_markup=
         try:
             from aiogram.types import BufferedInputFile, InputMediaPhoto
             legacy_title, legacy_body = _split_heading(text)
-            caption = legacy_body if legacy_title else text
-            png = await asyncio.to_thread(
-                render_heading, legacy_title or "ОБНОВЛЕНИЕ"
-            )
-            caption_fits = len(caption.encode("utf-16-le")) // 2 <= 1024
+            caption_full = legacy_body if legacy_title else text
+            png = await asyncio.to_thread(render_heading, legacy_title or "ОБНОВЛЕНИЕ")
+            head, rest = split_caption(caption_full)
             media = InputMediaPhoto(
-                media=BufferedInputFile(png, "tworog-heading.png"),
-                caption=caption if caption_fits else None,
-                parse_mode="HTML" if caption and caption_fits else None
+                media=BufferedInputFile(png, "tworog-card.png"),
+                caption=head or None, parse_mode="HTML" if head else None
             )
-            if not caption_fits:
+            if rest:
                 await bot.edit_message_media(
                     chat_id=chat_id, message_id=message_id, media=media
                 )
                 new_body = await bot.send_message(
-                    chat_id, caption, reply_markup=reply_markup,
+                    chat_id, rest, parse_mode="HTML", reply_markup=reply_markup,
                     reply_to_message_id=message_id
                 )
                 _remember_header(chat_id, new_body.message_id, message_id)

@@ -1,4 +1,4 @@
-"""TWARAGA · плоские «стикерные» карточки 1800×560 (чёрные и светлые, серебро + чёрный контур).
+"""TWARAGA · плоские «стикерные» карточки 1500×560 (чёрные и светлые, серебро + чёрный контур).
 
 На картинке только визуал: бренд, метка раздела, крупный заголовок и иллюстрация.
 Подзаголовок и команды остаются обычным текстом под карточкой в Telegram.
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 from functools import lru_cache
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -15,7 +16,8 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from . import fonts
 from .plate import _grad, _mix, _paint, _solid
 
-W, H = 1800, 560
+W, H = 1500, 560          # итоговый размер карточки (≈ 2.7 : 1, как на референсе)
+ART_W, DX = 1800, 220     # иллюстрации рисуются на широком холсте и сдвигаются влево
 SS = 2
 BRAND = "TWARAGA"
 INK = (12, 12, 14)
@@ -64,8 +66,8 @@ def _dilate(m: Image.Image, px: float) -> Image.Image:
 
 
 class Cv:
-    def __init__(self):
-        self.im = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
+    def __init__(self, w=W):
+        self.im = Image.new("RGBA", (w * SS, H * SS), (0, 0, 0, 0))
 
     def s(self, v):
         return int(round(v * SS))
@@ -165,7 +167,7 @@ def _shield(cx, cy, w, h):
 
 
 def _layer(art_fn, rot=0.0, center=None):
-    c = Cv()
+    c = Cv(ART_W)
     art_fn(c)
     im = c.im
     if rot:
@@ -224,7 +226,7 @@ def _mascot(c, cx, cy, k, wink=True, tongue=True):
 
 def _art_mascot(c):
     _mascot(c, 1380, 280, 1.25)
-    _coin(c, 1140, 400, 62)
+    _coin(c, 1170, 412, 62)
 
 
 def _art_keys(c):
@@ -297,10 +299,10 @@ def _art_podium(c):
 def _art_chart(c):
     base = 470
     for i, h in enumerate((80, 140, 110, 210, 160, 270, 310)):
-        x = 1130 + i * 78
-        c.sticker(c.mr(x, base - h, x + 56, base, 12), SIL, 5)
-    c.line([(1090, 360), (1250, 270), (1330, 320), (1580, 150)], 12, (255, 255, 255))
-    c.line([(1500, 142), (1584, 142), (1584, 226)], 12, (255, 255, 255))
+        x = 1170 + i * 66
+        c.sticker(c.mr(x, base - h, x + 48, base, 12), SIL, 5)
+    c.line([(1140, 360), (1280, 276), (1350, 320), (1560, 160)], 12, (255, 255, 255))
+    c.line([(1484, 152), (1566, 152), (1566, 234)], 12, (255, 255, 255))
 
 
 def _art_slabs(c):
@@ -439,13 +441,14 @@ ARTS = {"mascot": _art_mascot, "keys": _art_keys, "watch": _art_watch, "receipt"
 @lru_cache(maxsize=4)
 def _bg(theme: str) -> Image.Image:
     if theme == "light":
-        return _grad(W, H, ((0, (236, 236, 241)), (1, (226, 226, 232)))).copy().convert("RGBA")
+        im = _grad(W, H, ((0, (236, 236, 241)), (1, (226, 226, 232)))).copy()
+        return im.convert("RGBA")
     v = _grad(W, H, ((0, (50, 50, 54)), (1, (9, 9, 11))))
     h = _grad(H, W, ((0, (46, 46, 50)), (1, (14, 14, 17)))).transpose(Image.Transpose.ROTATE_90)
     im = ImageChops.blend(v, h, .5).convert("RGBA")
     glow = Image.new("RGBA", (W, H), (255, 255, 255, 0))
     g = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(g).ellipse((1000, -60, 1800, 620), fill=40)
+    ImageDraw.Draw(g).ellipse((700, -60, 1500, 620), fill=40)
     glow.putalpha(g.filter(ImageFilter.GaussianBlur(120)))
     im.alpha_composite(glow)
     return im
@@ -462,23 +465,18 @@ def _brand(c: Cv, x, y, tag, dark):
     c.text(x + 66 + wb + 18, y + 6, "/  " + tag, 28, 500, sub, "l")
 
 
-def render_card(template: str, title: str, eyebrow: str | None = None) -> bytes:
-    theme, art, tag = TEMPLATES.get(template, TEMPLATES["header"])
-    dark = theme == "dark"
-    img = _bg(theme).copy()
-    c = Cv()
-    _brand(c, 104, 104, eyebrow or tag, dark)
-    col = (255, 255, 255) if dark else INK
-    title = (title or BRAND).strip()
-    maxw = 1010
-    words, lines, cur = title.split(), [], ""
-    size = 138
+_PREFIX = re.compile(r"^\s*(?:TWOROG|TWARAGA)\s*[·•|:—–-]\s*", re.I)
+ART_MAXW = {"mascot": 760, "chart": 780}
+
+
+def _fit_title(c: Cv, title: str, maxw: int):
+    words, size = title.split(), 138
     one = size
     while one > 104 and c.width(title, one, 800) > maxw:
         one -= 4
     if c.width(title, one, 800) <= maxw:
-        size = one
-        words = [title]
+        return [title], one
+    size = 112
     while True:
         lines, cur = [], ""
         for wd in words:
@@ -489,32 +487,65 @@ def render_card(template: str, title: str, eyebrow: str | None = None) -> bytes:
             else:
                 cur = cand
         lines.append(cur)
-        if (len(lines) <= 2 and all(c.width(l, size, 800) <= maxw for l in lines)) or size <= 56:
-            break
-        size -= 6 if len(lines) > 2 or size > 100 else 4
-    if len(lines) > 2:
-        lines = [lines[0], " ".join(lines[1:])]
-    if len(lines) == 2:
+        if len(lines) > 2:
+            lines = [lines[0], " ".join(lines[1:])]
+        if all(c.width(l, size, 800) <= maxw for l in lines) or size <= 44:
+            return lines, size
+        size -= 4
+
+
+def _finish(img: Image.Image, text_cv: Cv, art_cv: Cv | None) -> bytes:
+    if art_cv is not None:
+        part = art_cv.im.crop((DX * SS, 0, (DX + W) * SS, H * SS)).resize((W, H), Image.Resampling.LANCZOS)
+        img.alpha_composite(part)
+    img.alpha_composite(text_cv.im.resize((W, H), Image.Resampling.LANCZOS))
+    out = io.BytesIO()
+    img.convert("RGB").save(out, "PNG", compress_level=6)
+    return out.getvalue()
+
+
+def render_card(template: str, title: str, eyebrow: str | None = None) -> bytes:
+    theme, art, tag = TEMPLATES.get(template, TEMPLATES["header"])
+    dark = theme == "dark"
+    img = _bg(theme).copy()
+    c = Cv()
+    _brand(c, 84, 104, eyebrow or tag, dark)
+    col = (255, 255, 255) if dark else INK
+    title = _PREFIX.sub("", (title or BRAND).strip()) or BRAND
+    lines, size = _fit_title(c, title, ART_MAXW.get(art, 800))
+    total = len(lines) * size * 1.08
+    y = 330 - total / 2 + size * .84 + 24
+    for ln in lines:
+        c.text(84, y, ln, size, 800, col, "l")
+        y += size * 1.08
+    a = Cv(ART_W)
+    ARTS.get(art, _art_mascot)(a)
+    sc = (255, 255, 255) if dark else INK
+    if art != "podium":
+        a.sparkle(1060, 118, 22, sc)
+        a.sparkle(1680, 440, 20, sc)
+    return _finish(img, c, a)
+
+
+def render_profile(*, name, **_ignored) -> bytes:
+    """Приветственная карточка профиля: талисман + «Привет, имя!». Данные профиля идут подписью под ней."""
+    img = _bg("dark").copy()
+    c = Cv()
+    _mascot(c, 262, 292, 1.18, wink=False, tongue=False)
+    c.line([(556, 96), (556, 464)], 3, (255, 255, 255), caps=False, alpha=46)
+    _brand(c, 612, 104, "УЧАСТНИК", True)
+    first = (name or "").split("|", 1)[0].strip().split(" ")[0].strip() or "друг"
+    first = first[:18]
+    lines, size = _fit_title(c, f"Привет, {first}!", 820)
+    if len(lines) == 1:
         size = min(size, 112)
-        while size > 52 and any(c.width(l, size, 800) > maxw for l in lines):
+        while c.width(lines[0], size, 800) > 820 and size > 44:
             size -= 4
     total = len(lines) * size * 1.08
     y = 330 - total / 2 + size * .84 + 24
     for ln in lines:
-        c.text(104, y, ln, size, 800, col, "l")
+        c.text(612, y, ln, size, 800, (255, 255, 255), "l")
         y += size * 1.08
-    ARTS.get(art, _art_mascot)(c)
-    # искры
-    sc = (255, 255, 255) if dark else INK
-    if art not in ("podium",):
-        c.sparkle(1040, 140, 24, sc)
-        c.sparkle(1700, 420, 22, sc)
-    over = c.im.resize((W, H), Image.Resampling.LANCZOS)
-    img.alpha_composite(over)
-    # тонкая внутренняя рамка
-    fr = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(fr).rounded_rectangle((2, 2, W - 3, H - 3), radius=36, outline=(255, 255, 255, 26) if dark else (0, 0, 0, 22), width=2)
-    img.alpha_composite(fr)
-    out = io.BytesIO()
-    img.convert("RGB").save(out, "PNG", compress_level=6)
-    return out.getvalue()
+    c.sparkle(500, 120, 24, (255, 255, 255))
+    c.sparkle(1410, 450, 22, (255, 255, 255))
+    return _finish(img, c, None)

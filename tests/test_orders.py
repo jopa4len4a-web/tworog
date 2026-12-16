@@ -3,7 +3,7 @@ import sqlite3
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -11,9 +11,11 @@ from unittest.mock import patch
 
 from bot.access import _cache, _locks, admins_of, invalidate_admin_cache, is_seller
 from bot.card import make_card
-from bot.pictures import PICTURES, TEMPLATES, choose_template, render_picture_card
+from bot import flat
+from bot.pictures import TEMPLATES, choose_template, render_picture_card
 from bot.db import DB
-from bot.vector import edit_card, edit_text, render_card, render_heading, send_text, _HEADER_MESSAGES
+from bot.vector import (edit_card, edit_text, render_card, render_heading, send_text, split_caption,
+                        _HEADER_MESSAGES)
 from bot.fonts import ensure as ensure_font, has_cyrillic
 from bot import fonts, svgicons
 from bot.utils import paginate_text_blocks, parse_close, parse_offer
@@ -159,7 +161,7 @@ class EditableCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(call[3]["reply_markup"], markup)
         self.assertEqual(_HEADER_MESSAGES[(-100123, 901)], 901)
 
-    async def test_long_body_is_sent_as_native_text_below_heading(self):
+    async def test_long_body_keeps_the_card_attached_and_continues_in_a_reply(self):
         class FakeBot:
             def __init__(self):
                 self.calls = []
@@ -174,15 +176,29 @@ class EditableCardTests(unittest.IsolatedAsyncioTestCase):
 
         bot = FakeBot()
         long_body = "Строка обычного текста " * 60
+        markup = object()
         result = await send_text(
             SimpleNamespace(bot=bot, chat=SimpleNamespace(id=-100123), message_id=801),
-            "<b>Справка</b>\n" + long_body
+            "<b>Справка</b>\n" + long_body, markup
         )
         self.assertEqual(result.message_id, 911)
         self.assertEqual([item[0] for item in bot.calls], ["photo", "text"])
-        self.assertEqual(bot.calls[1][1], long_body)
+        caption = bot.calls[0][1]["caption"]
+        self.assertTrue(caption)
+        self.assertLessEqual(len(caption.encode("utf-16-le")) // 2, 1024)
+        self.assertIsNone(bot.calls[0][1]["reply_markup"])
+        self.assertEqual((caption + " " + bot.calls[1][1]).split(), long_body.split())
         self.assertEqual(bot.calls[1][2]["reply_to_message_id"], 910)
+        self.assertIs(bot.calls[1][2]["reply_markup"], markup)
         self.assertEqual(_HEADER_MESSAGES[(-100123, 911)], 910)
+
+    def test_caption_split_never_breaks_html_tags(self):
+        block = "<blockquote>" + "слово " * 120 + "</blockquote>\n"
+        head, rest = split_caption(block * 4)
+        self.assertLessEqual(len(head.encode("utf-16-le")) // 2, 1024)
+        self.assertEqual(head.count("<blockquote>"), head.count("</blockquote>"))
+        self.assertEqual(rest.count("<blockquote>"), rest.count("</blockquote>"))
+        self.assertEqual(split_caption("коротко"), ("коротко", ""))
 
     async def test_edit_updates_photo_heading_and_its_native_caption(self):
         class FakeBot:
@@ -207,7 +223,33 @@ class EditableCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(bot.calls[0][1]["reply_markup"], markup)
         _HEADER_MESSAGES.pop((-100123, 903), None)
 
-    async def test_edit_updates_separate_heading_and_long_native_body(self):
+    async def test_edit_folds_short_text_back_into_the_card_caption(self):
+        class FakeBot:
+            def __init__(self):
+                self.calls = []
+
+            async def edit_message_media(self, **kwargs):
+                self.calls.append(("media", kwargs))
+                return "heading-updated"
+
+            async def delete_message(self, chat_id, message_id):
+                self.calls.append(("delete", message_id))
+
+        bot = FakeBot()
+        _HEADER_MESSAGES[(-100123, 904)] = 905
+        markup = object()
+        result = await edit_text(
+            bot, -100123, 904, "<b>Справка</b>\nКороткий текст", reply_markup=markup
+        )
+        self.assertEqual(result, "heading-updated")
+        self.assertEqual([call[0] for call in bot.calls], ["media", "delete"])
+        self.assertEqual(bot.calls[0][1]["message_id"], 905)
+        self.assertEqual(bot.calls[0][1]["media"].caption, "Короткий текст")
+        self.assertIs(bot.calls[0][1]["reply_markup"], markup)
+        self.assertEqual(_HEADER_MESSAGES[(-100123, 905)], 905)
+        _HEADER_MESSAGES.pop((-100123, 905), None)
+
+    async def test_edit_updates_card_caption_and_long_continuation(self):
         class FakeBot:
             def __init__(self):
                 self.calls = []
@@ -221,19 +263,19 @@ class EditableCardTests(unittest.IsolatedAsyncioTestCase):
                 return "body-updated"
 
         bot = FakeBot()
-        _HEADER_MESSAGES[(-100123, 904)] = 905
+        _HEADER_MESSAGES[(-100123, 906)] = 907
         markup = object()
+        long_body = "Строка обычного текста " * 60
         result = await edit_text(
-            bot, -100123, 904, "<b>Справка</b>\nДлинный текст",
-            reply_markup=markup
+            bot, -100123, 906, "<b>Справка</b>\n" + long_body, reply_markup=markup
         )
         self.assertEqual(result, "body-updated")
         self.assertEqual([call[0] for call in bot.calls], ["media", "text"])
-        self.assertEqual(bot.calls[0][1]["message_id"], 905)
-        self.assertEqual(bot.calls[1][1]["message_id"], 904)
-        self.assertEqual(bot.calls[1][1]["text"], "Длинный текст")
+        self.assertEqual(bot.calls[0][1]["message_id"], 907)
+        self.assertTrue(bot.calls[0][1]["media"].caption)
+        self.assertEqual(bot.calls[1][1]["message_id"], 906)
         self.assertIs(bot.calls[1][1]["reply_markup"], markup)
-        _HEADER_MESSAGES.pop((-100123, 904), None)
+        _HEADER_MESSAGES.pop((-100123, 906), None)
 
     async def test_edit_old_photo_card_is_upgraded_to_heading_and_native_caption(self):
         class FakeBot:
@@ -287,13 +329,13 @@ class SvgIconTests(unittest.TestCase):
 
 
 class CardRenderTests(unittest.TestCase):
-    def test_heading_is_a_valid_large_png_and_body_is_not_baked_into_it(self):
+    def test_heading_is_a_valid_png_in_the_shared_card_format(self):
         first = render_card("Статистика", "Оборот: 123 USDT")
         second = render_card("Статистика", "Оборот: 987 USDT")
         other_title = render_heading("Топ покупателей")
         image = Image.open(BytesIO(first))
         self.assertEqual(image.format, "PNG")
-        self.assertEqual(image.size, (1080, 560))
+        self.assertEqual(image.size, (flat.W, flat.H))
         self.assertEqual(first, second)
         self.assertNotEqual(first, other_title)
 
@@ -318,7 +360,7 @@ class CardRenderTests(unittest.TestCase):
         ensure_mock.assert_called_once_with(True)
         self.assertGreater(font.getlength("TWOROG ЖЯ"), 0)
 
-    def test_profile_card_handles_long_cyrillic_fields_without_changing_canvas(self):
+    def test_profile_card_is_a_welcome_card_in_the_same_format(self):
         raw = make_card(
             user_id=987654321,
             name="Очень длинное имя участника TWOROG",
@@ -333,60 +375,42 @@ class CardRenderTests(unittest.TestCase):
             progress=0.875,
         )
         image = Image.open(BytesIO(raw))
-        self.assertEqual(image.size, (1080, 1350))
         self.assertEqual(image.format, "PNG")
+        self.assertEqual(image.size, (flat.W, flat.H))
+        other = make_card(
+            user_id=101, name="Аня", username="anya", rank="Buyer", orders=4,
+            turnover=120.5, best=50, days=2, avatar=None, next_name="Big buyer", progress=0.4
+        )
+        self.assertNotEqual(raw, other)
 
-    def test_blank_artwork_receives_one_fitted_title(self):
-        for template in ("header", "stats", "achievements", "notification", "gift", "giveaway"):
+    def test_every_template_renders_a_card_with_its_own_title(self):
+        seen = set()
+        for template in TEMPLATES:
             with self.subTest(template=template):
-                filename = TEMPLATES[template]
-                with Image.open(PICTURES / filename) as source:
-                    original = source.convert("RGB")
                 rendered = render_picture_card(template, "TWOROG · Тестовая карточка", "")
                 self.assertIsNotNone(rendered)
-                with Image.open(BytesIO(rendered)) as result:
-                    self.assertEqual(result.size, original.size)
-                    self.assertIsNotNone(ImageChops.difference(original, result).getbbox())
+                self.assertEqual(Image.open(BytesIO(rendered)).size, (flat.W, flat.H))
+                seen.add(rendered)
+                self.assertNotEqual(rendered, render_picture_card(template, "Другой заголовок", ""))
+        self.assertGreater(len(seen), len(TEMPLATES) // 2)
 
-    def test_blank_header_gets_one_dynamic_title(self):
-        with Image.open(PICTURES / TEMPLATES["header"]) as source:
-            original = source.convert("RGB")
-        rendered = render_picture_card("header", "TWOROG · Тест", "")
-        self.assertIsNotNone(rendered)
-        with Image.open(BytesIO(rendered)) as result:
-            self.assertEqual(result.size, original.size)
-            self.assertIsNotNone(ImageChops.difference(original, result).getbbox())
+    def test_long_titles_still_fit_the_card(self):
+        rendered = render_picture_card(
+            "header", "Очень длинный заголовок карточки для проверки переноса и ужатия", ""
+        )
+        self.assertEqual(Image.open(BytesIO(rendered)).size, (flat.W, flat.H))
 
     def test_template_routing_uses_heading_not_words_in_message_body(self):
         self.assertEqual(
             choose_template("TWOROG · Команды ордерного чата", "Создать позицию"),
-            "header",
+            "commands",
         )
         self.assertEqual(choose_template("Хав: 4500", "Способ оплаты: любой"), "header")
         self.assertEqual(choose_template("Сделка успешно завершена"), "success")
         self.assertEqual(choose_template("Ошибка"), "error")
-
-    def test_finished_templates_are_not_overprinted_with_duplicate_titles(self):
-        for template in ("order", "success", "error", "empty", "rank_up", "loading"):
-            with self.subTest(template=template):
-                filename = TEMPLATES[template]
-                with Image.open(PICTURES / filename) as source:
-                    original = source.convert("RGB")
-                rendered = render_picture_card(template, "Тестовый заголовок", "Текст")
-                self.assertIsNotNone(rendered)
-                with Image.open(BytesIO(rendered)) as result:
-                    self.assertEqual(result.size, original.size)
-                    self.assertIsNone(ImageChops.difference(original, result).getbbox())
-
-    def test_profile_card_is_a_valid_png(self):
-        raw = make_card(
-            user_id=101, name="Тестовый участник", username="tester",
-            rank="Buyer", orders=4, turnover=120.5, best=50,
-            days=2, avatar=None, next_name="Big buyer", progress=0.4
-        )
-        image = Image.open(BytesIO(raw))
-        self.assertEqual(image.format, "PNG")
-        self.assertEqual(image.size, (1080, 1350))
+        self.assertEqual(choose_template("Топ покупателей · Неделя"), "top")
+        self.assertEqual(choose_template("Статистика"), "stats")
+        self.assertEqual(choose_template("ВАШ СТАТУС: Buyer"), "rank")
 
 
 class OfferParserTests(unittest.TestCase):
