@@ -1,8 +1,8 @@
-"""Карточки TWOROG: процедурный рендер 1800×560 (см. plate.py).
+"""Карточки TWARAGA: плоские стикерные карточки 1800×560 (flat.py), профиль — plate.py.
 
-PNG из pictures/ больше не используются — это лишь визуальный ориентир стиля.
-Выбор типа карточки по заголовку остаётся прежним; при любой ошибке возвращается None,
-и vector.py откатывается на старый рендер из design.py.
+PNG из pictures/ не используются. На картинке только визуал (бренд, метка, заголовок,
+иллюстрация); весь остальной текст остаётся подписью под карточкой в Telegram.
+При любой ошибке возвращается None, и vector.py откатывается на старый рендер из design.py.
 """
 from __future__ import annotations
 
@@ -10,9 +10,9 @@ import html
 import re
 from html.parser import HTMLParser
 
-from . import plate
+from . import flat, plate
 
-TEMPLATES = {name: name for name in plate.TEMPLATES}
+TEMPLATES = {name: name for name in flat.TEMPLATES}
 
 
 class _TextOnly(HTMLParser):
@@ -50,8 +50,17 @@ def choose_template(title: str, body: str = "") -> str:
         (("достижен", "награда", "ачив"), "achievements"),
         (("повышение ранга", "новый ранг", "ранг повышен"), "rank_up"),
         (("ошибка", "не удалось", "отклон", "не найден", "ошибоч"), "error"),
+        (("закрыть ордер", "закрытие ордера"), "close"),
         (("успеш", "сделка завершена", "закрыто ордеров", "начислено"), "success"),
         (("статистика", "топ покупателей", "топ селлеров", "оборот чата"), "stats"),
+        (("рейтинг",), "top"),
+        (("мой ранг", "ранг"), "rank"),
+        (("новая позиция", "новый хав"), "new_offer"),
+        (("активные позиции", "мои позиции", "позиции"), "offers"),
+        (("калькулятор", "/calc", "×"), "calc"),
+        (("модерация", "журнал действий"), "moderation"),
+        (("правила",), "rules"),
+        (("команды", "справка", "помощь"), "commands"),
         (("уведомлен", "оповещен"), "notification"),
         (("загрузка", "подождите"), "loading"),
         (("пока пусто", "нет открытых", "список пуст"), "empty"),
@@ -63,13 +72,13 @@ def choose_template(title: str, body: str = "") -> str:
 
 
 def template_exists(name: str) -> bool:
-    return name in plate.TEMPLATES
+    return name in flat.TEMPLATES
 
 
 def render_picture_card(template: str, title: str, body: str = "") -> bytes | None:
     try:
-        heading = plain_text(title).replace("\n", " ") or "TWOROG"
-        return plate.render_card(template if template in plate.TEMPLATES else "header", heading)
+        heading = plain_text(title).replace("\n", " ") or "TWARAGA"
+        return flat.render_card(template if template in flat.TEMPLATES else "header", heading)
     except Exception:
         return None
 
