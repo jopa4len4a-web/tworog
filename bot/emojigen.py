@@ -8,7 +8,7 @@ from aiogram.types import BufferedInputFile, InputSticker
 from . import emoji, iconset, svgicons
 
 log = logging.getLogger(__name__)
-SET_VERSION = 3          # увеличь, чтобы пересоздать набор с новым дизайном
+SET_VERSION = 4          # увеличь, чтобы пересоздать набор с новым дизайном
 
 
 def _norm(ch: str) -> str:
