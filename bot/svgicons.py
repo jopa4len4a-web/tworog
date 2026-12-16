@@ -40,6 +40,22 @@ GLYPHS = {
              '<circle cx="64" cy="64" r="13" fill="{P}"/>'),
     "usdt": ('<circle cx="64" cy="64" r="36" fill="none" stroke="{P}" stroke-width="8"/>'
              + _stroke("M47 49 H81 M64 49 V86", 9)),
+    # Призовые места: металлические медали с отдельным цветом и номером.
+    "place1": ('<path d="M45 22 L64 49 L83 22 L77 57 H51 Z" fill="#d7a83e" stroke="#f5d77d" stroke-width="3"/>'
+               '<path d="M48 91 L54 67 H74 L80 91 L64 82 Z" fill="#a97820"/>'
+               '<circle cx="64" cy="68" r="25" fill="#d6a43a" stroke="#ffe39a" stroke-width="4"/>'
+               '<circle cx="64" cy="68" r="19" fill="#80551d" stroke="#f8d77d" stroke-width="2"/>'
+               '<text x="64" y="77" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-size="27" font-weight="800" fill="#fff1c4">1</text>'),
+    "place2": ('<path d="M45 22 L64 49 L83 22 L77 57 H51 Z" fill="#c3cad4" stroke="#f3f5f8" stroke-width="3"/>'
+               '<path d="M48 91 L54 67 H74 L80 91 L64 82 Z" fill="#747e8c"/>'
+               '<circle cx="64" cy="68" r="25" fill="#b7c0cc" stroke="#f4f6fa" stroke-width="4"/>'
+               '<circle cx="64" cy="68" r="19" fill="#58616d" stroke="#e0e5ec" stroke-width="2"/>'
+               '<text x="64" y="77" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-size="27" font-weight="800" fill="#f5f7fa">2</text>'),
+    "place3": ('<path d="M45 22 L64 49 L83 22 L77 57 H51 Z" fill="#bd8055" stroke="#e8b18b" stroke-width="3"/>'
+               '<path d="M48 91 L54 67 H74 L80 91 L64 82 Z" fill="#805238"/>'
+               '<circle cx="64" cy="68" r="25" fill="#ad7048" stroke="#e8b18b" stroke-width="4"/>'
+               '<circle cx="64" cy="68" r="19" fill="#65412f" stroke="#d89a70" stroke-width="2"/>'
+               '<text x="64" y="77" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-size="27" font-weight="800" fill="#ffe1ca">3</text>'),
     "rub": _stroke("M50 90 V38 H68 A14 14 0 0 1 68 66 H50 M43 78 H72", 9),
     "list": ('<rect x="38" y="30" width="52" height="68" rx="9" fill="none" stroke="{P}" stroke-width="7"/>'
              '<rect x="52" y="22" width="24" height="14" rx="5" fill="{P}"/>'
