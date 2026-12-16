@@ -5,7 +5,7 @@ from .emoji import e
 from .utils import RANKS, fmt, money, range_text
 
 PERIODS = [("day", "Сегодня"), ("week", "Неделя"), ("month", "Месяц"), ("all", "Всё время")]
-MEDALS = ["🥇", "🥈", "🥉"]
+TOP_PLACES = ("place1", "place2", "place3")
 
 
 def name_of(row) -> str:
@@ -49,7 +49,7 @@ def _next_line(nxt, left, kind, first_order_threshold=None) -> str:
         return ""
     if kind == "order":
         threshold = RANKS[0][2] if first_order_threshold is None else first_order_threshold
-        detail = f"нужен ордер от {fmt(threshold, 0)} {CURRENCY}"
+        detail = f"нужен ордер от {money(threshold)}"
     else:
         detail = f"осталось {money(left)}"
     return f"{e('chart')} Следующий ранг — <b>{escape(nxt)}</b>: {detail}\n"
@@ -73,7 +73,7 @@ def status_text(st: dict, rank, first_order_threshold=None) -> str:
          f"{e('trophy')} Лучший ордер: <b>{money(st['b_max'])}</b>\n")
     if nxt:
         t += (f"{e('crown')} До {escape(nxt)}: " +
-              (f"нужен ордер от <b>{fmt(RANKS[0][2] if first_order_threshold is None else first_order_threshold, 0)} {CURRENCY}</b></blockquote>" if kind == "order"
+              (f"нужен ордер от <b>{money(RANKS[0][2] if first_order_threshold is None else first_order_threshold)}</b></blockquote>" if kind == "order"
                else f"осталось <b>{money(left)}</b></blockquote>"))
     else:
         t += f"{e('crown')} Максимальный статус</blockquote>"
@@ -129,7 +129,7 @@ def top_text(rows, period: str, role: str) -> str:
     if not rows:
         return t + "<i>Пока никого — закрой первый ордер!</i>"
     for i, r in enumerate(rows):
-        medal = MEDALS[i] if i < 3 else f"<b>{i + 1}.</b>"
+        medal = e(TOP_PLACES[i]) if i < len(TOP_PLACES) else f"<b>{i + 1}.</b>"
         t += (f"{medal} <b>{name_of(r)}</b>\n"
               f"      <b>{money(r['s'])}</b> · {r['c']} орд.\n")
     return t
