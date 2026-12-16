@@ -495,12 +495,23 @@ def _fit_title(c: Cv, title: str, maxw: int):
 
 
 def _finish(img: Image.Image, text_cv: Cv, art_cv: Cv | None) -> bytes:
+    # Keep the original background and uniformly scale the complete foreground.
+    # This adds balanced margins without distorting typography or illustrations.
+    foreground = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if art_cv is not None:
         part = art_cv.im.crop((DX * SS, 0, (DX + W) * SS, H * SS)).resize((W, H), Image.Resampling.LANCZOS)
-        img.alpha_composite(part)
-    img.alpha_composite(text_cv.im.resize((W, H), Image.Resampling.LANCZOS))
+        foreground.alpha_composite(part)
+    foreground.alpha_composite(text_cv.im.resize((W, H), Image.Resampling.LANCZOS))
+
+    scale = 1400 / W
+    fitted_size = (1400, round(H * scale))
+    fitted = foreground.resize(fitted_size, Image.Resampling.LANCZOS)
+    x = (W - fitted.width) // 2
+    y = (H - fitted.height) // 2
+    img.alpha_composite(fitted, (x, y))
+
     out = io.BytesIO()
-    img.resize((1400, H), Image.Resampling.LANCZOS).convert("RGB").save(out, "PNG", compress_level=6)
+    img.convert("RGB").save(out, "PNG", compress_level=6)
     return out.getvalue()
 
 
