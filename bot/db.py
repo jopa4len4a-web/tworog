@@ -146,12 +146,12 @@ class DB:
 
     async def add_owner(self, user_id: int, username: str | None, added_by: int):
         async with self._lock:
-            await self.c.execute(
+            cur = await self.c.execute(
                 "INSERT OR IGNORE INTO owners(user_id,username,added_by,created_at) VALUES(?,?,?,?)",
                 (user_id, username, added_by, int(time.time()))
             )
             await self.c.commit()
-            return self.c.total_changes > 0
+            return cur.rowcount > 0
 
     async def remove_owner(self, user_id: int):
         if user_id in cfg.admin_ids:
