@@ -61,3 +61,17 @@ async def install_command_menus(bot, admin_ids: list[int] | None = None):
             _commands(PRIVATE_COMMANDS + OWNER_COMMANDS),
             scope=BotCommandScopeChat(chat_id=user_id),
         )
+
+
+async def install_owner_menu(bot, user_id: int):
+    await bot.set_my_commands(
+        _commands(PRIVATE_COMMANDS + OWNER_COMMANDS),
+        scope=BotCommandScopeChat(chat_id=user_id),
+    )
+
+
+async def install_private_menu(bot, user_id: int):
+    await bot.set_my_commands(
+        _commands(PRIVATE_COMMANDS),
+        scope=BotCommandScopeChat(chat_id=user_id),
+    )
