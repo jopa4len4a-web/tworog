@@ -8,6 +8,7 @@ FALLBACK = {
     "chart": "📈", "medal": "🏅", "user": "👤", "fire": "🔥", "trophy": "🏆",
     "photo": "📸", "hourglass": "⌛", "calc": "🧮", "bolt": "⚡", "swap": "🔄",
     "ban": "🚫", "mute": "🔇", "chat": "💬",
+    "place1": "🥇", "place2": "🥈", "place3": "🥉",
 }
 PATH = pathlib.Path(__file__).resolve().parent.parent / "emoji_ids.json"
 _ids: dict[str, str] = {}
