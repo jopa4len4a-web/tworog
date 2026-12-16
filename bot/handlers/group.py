@@ -4,7 +4,7 @@ from ..vector import edit_card, send_card, send_text
 import time
 from html import escape
 
-from aiogram import Bot, F, Router
+from aiogram import BaseMiddleware, Bot, F, Router
 from aiogram.filters import Command, CommandObject, Filter
 from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -18,16 +18,32 @@ from ..utils import fmt, norm_positions, paginate_text_blocks, parse_calc, parse
 
 
 class AllowedChat(Filter):
-    """Только группы из CHAT_IDS (пусто — любые группы)."""
+    """Только выбранный в админке чат; до настройки — CHAT_IDS или любые группы."""
 
-    async def __call__(self, ev) -> bool:
+    async def __call__(self, ev, db: DB) -> bool:
         chat = ev.chat if isinstance(ev, Message) else (ev.message.chat if ev.message else None)
         if chat is None or chat.type not in ("group", "supergroup"):
             return False
+        selected = await db.get_setting("chat_id", "0")
+        if selected and selected != "0":
+            try:
+                return chat.id == int(selected)
+            except ValueError:
+                return False
         return not cfg.chat_ids or chat.id in cfg.chat_ids
 
 
+class RegisterUserMiddleware(BaseMiddleware):
+    async def __call__(self, handler, event, data):
+        user = getattr(event, "from_user", None)
+        db = data.get("db")
+        if user and db and not user.is_bot:
+            await db.upsert_user(user.id, user.username, user.full_name)
+        return await handler(event, data)
+
+
 router = Router()
+router.message.outer_middleware(RegisterUserMiddleware())
 router.message.filter(AllowedChat())
 router.callback_query.filter(AllowedChat())
 
@@ -42,7 +58,7 @@ async def cb_cancel(cb: CallbackQuery, db: DB):
     offer = await db.offer_by_id(int(cb.data.split(":")[1]))
     if not offer:
         return await cb.answer()
-    if cb.from_user.id != offer["buyer_id"] and cb.from_user.id not in cfg.admin_ids:
+    if cb.from_user.id != offer["buyer_id"] and not await db.is_owner(cb.from_user.id):
         return await cb.answer("Это не твоя позиция", show_alert=True)
     if await db.set_offer_status(offer["id"], "cancelled"):
         pos = norm_positions(json.loads(offer["positions"]))
@@ -61,7 +77,7 @@ async def on_close(m: Message, bot: Bot, db: DB):
     ok, amount = parse_close(m.text)
     if not ok or not m.from_user or m.from_user.is_bot:
         return
-    if not await is_seller(bot, m.chat.id, m.from_user.id):
+    if not await is_seller(bot, m.chat.id, m.from_user.id, db):
         return await send_text(m, f"{e('ban')} Ордера закрывают селлеры (админы чата).")
     if amount is None:
         return await send_text(m, f"{e('usdt')} Укажи сумму: <code>+25.1</code> (USDT) "
@@ -119,11 +135,13 @@ async def on_close(m: Message, bot: Bot, db: DB):
             pass
 
     st = await db.user_stats(buyer_id)
-    rank = rank_for(st["b_max"], st["b_sum"], buyer["rank_override"])
+    ranks = await db.get_ranks()
+    rank = rank_for(st["b_max"], st["b_sum"], buyer["rank_override"], ranks)
     await send_card(
         m,
         order_closed_text(
-            buyer=buyer, seller=seller, amount=amount, st=st, rank=rank
+            buyer=buyer, seller=seller, amount=amount, st=st, rank=rank,
+            first_order_threshold=ranks[0][2]
         ),
     )
 
