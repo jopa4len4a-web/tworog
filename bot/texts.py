@@ -58,7 +58,7 @@ def _next_line(nxt, left, kind, first_order_threshold=None) -> str:
 def order_closed_text(*, buyer, seller, amount: float, st: dict, rank, first_order_threshold=None) -> str:
     name, nxt, prog, left, kind = rank
     t = (f"{e('coin')} <b>{name_of(buyer)}</b>: <code>+{fmt(amount)}$</code>\n"
-         f"<blockquote>{e('usdt')} {handle(seller)} — начислено <b>{money(amount)}</b></blockquote>\n"
+         f"<blockquote>{handle(seller)} — начислено <b>{money(amount)}</b></blockquote>\n"
          f"{e('star')} Статус: <u>{escape(name)}</u>\n"
          f"{e('list')} Закрыто ордеров: <b>{st['b_orders']}</b>\n"
          f"{e('card')} Сумма ордеров: <b>{money(st['b_sum'])}</b>\n")
@@ -69,7 +69,7 @@ def order_closed_text(*, buyer, seller, amount: float, st: dict, rank, first_ord
 def status_text(st: dict, rank, first_order_threshold=None) -> str:
     name, nxt, prog, left, kind = rank
     t = (f"{e('star')} <u>ВАШ СТАТУС: {escape(name)}</u>\n"
-         f"<blockquote>{e('usdt')} Закрыто всего: <b>{money(st['b_sum'])}</b>\n"
+         f"<blockquote>Закрыто всего: <b>{money(st['b_sum'])}</b>\n"
          f"{e('trophy')} Лучший ордер: <b>{money(st['b_max'])}</b>\n")
     if nxt:
         t += (f"{e('crown')} До {escape(nxt)}: " +
