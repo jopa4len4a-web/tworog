@@ -106,8 +106,8 @@ async def adm_stats(cb: CallbackQuery, db: DB):
 @router.callback_query(F.data == "adm:last")
 async def adm_last(cb: CallbackQuery, db: DB):
     rows = await db.last_orders(10)
-    t = f"{e('list')} <b>Последние ордера</b>\\n\\n"
-    t += "\\n".join(
+    t = f"{e('list')} <b>Последние ордера</b>\n\n"
+    t += "\n".join(
         f"<b>#{r['id']}</b> {escape(str(r['bname'] or r['buyer_id']))} ← "
         f"{escape(str(r['sname'] or r['seller_id']))} · "
         f"<b>{money(r['amount'])}</b>"
@@ -125,8 +125,8 @@ async def adm_last(cb: CallbackQuery, db: DB):
 @router.callback_query(F.data == "adm:chat")
 async def adm_chat(cb: CallbackQuery, db: DB):
     current = await db.get_setting("chat_id", "0")
-    body = (f"{e('settings')} <b>Рабочий чат</b>\\n\\n"
-            f"Сейчас: <code>{escape(current)}</code>\\n"
+    body = (f"{⚙️} <b>Рабочий чат</b>\n\n"
+            f"Сейчас: <code>{escape(current)}</code>\n"
             "Нажми кнопку и отправь ID группы или супергруппы, например <code>-1001234567890</code>. "
             "Бот проверит, что чат доступен.")
     kb = InlineKeyboardBuilder()
@@ -158,7 +158,7 @@ async def adm_ranks(cb: CallbackQuery, db: DB):
         kb.button(text=f"{i + 1}. Сумма", callback_data=f"adm:rankvalue:{i}")
     kb.button(text="‹ Назад", callback_data="adm:home")
     kb.adjust(*([2] * len(ranks)), 1)
-    body = "\\n".join(lines) + "\\n\\nДля первого ранга порог означает размер одного ордера, для остальных — накопленный оборот."
+    body = "\n".join(lines) + "\n\nДля первого ранга порог означает размер одного ордера, для остальных — накопленный оборот."
     updated = await edit_text(cb.bot, cb.message.chat.id, cb.message.message_id, body, reply_markup=kb.as_markup())
     if updated is None:
         await answer_text(cb.message, body, reply_markup=kb.as_markup())
@@ -194,7 +194,7 @@ async def adm_owners(cb: CallbackQuery, db: DB):
     kb.button(text="＋ Добавить владельца", callback_data="adm:owneradd")
     kb.button(text="‹ Назад", callback_data="adm:home")
     kb.adjust(*([1] * (len(owners) + 2)))
-    body = "\\n".join(lines) + "\\n\\nПрава привязаны к Telegram ID, а не к @username."
+    body = "\n".join(lines) + "\n\nПрава привязаны к Telegram ID, а не к @username."
     updated = await edit_text(cb.bot, cb.message.chat.id, cb.message.message_id, body, reply_markup=kb.as_markup())
     if updated is None:
         await answer_text(cb.message, body, reply_markup=kb.as_markup())
@@ -234,19 +234,19 @@ async def adm_owners_refresh(cb: CallbackQuery, db: DB):
     kb.button(text="＋ Добавить владельца", callback_data="adm:owneradd")
     kb.button(text="‹ Назад", callback_data="adm:home")
     kb.adjust(*([1] * (len(owners) + 2)))
-    body = "\\n".join(lines) + "\\n\\nПрава привязаны к Telegram ID, а не к @username."
+    body = "\n".join(lines) + "\n\nПрава привязаны к Telegram ID, а не к @username."
     await edit_text(cb.bot, cb.message.chat.id, cb.message.message_id, body, reply_markup=kb.as_markup())
 
 
 @router.callback_query(F.data == "adm:commands")
 async def adm_commands(cb: CallbackQuery):
-    body = (f"{e('list')} <b>Команды владельца</b>\\n\\n"
-            "<code>/admin</code> — открыть эту панель\\n"
-            "<code>/cancel 1030</code> — отменить ордер по ID\\n"
-            "<code>/setrank @user Власть</code> — назначить ранг\\n"
-            "<code>/setrank @user clear</code> — вернуть автоматический ранг\\n"
-            "<code>/genemoji</code> — создать/подключить набор эмодзи\\n"
-            "<code>/genemoji 2</code> — выпустить новую версию набора\\n\\n"
+    body = (f"{e('list')} <b>Команды владельца</b>\n\n"
+            "<code>/admin</code> — открыть эту панель\n"
+            "<code>/cancel 1030</code> — отменить ордер по ID\n"
+            "<code>/setrank @user Власть</code> — назначить ранг\n"
+            "<code>/setrank @user clear</code> — вернуть автоматический ранг\n"
+            "<code>/genemoji</code> — создать/подключить набор эмодзи\n"
+            "<code>/genemoji 2</code> — выпустить новую версию набора\n\n"
             "Ордеры закрываются ответом селлера на сообщение покупателя.")
     updated = await edit_text(cb.bot, cb.message.chat.id, cb.message.message_id,
                               body, reply_markup=back_kb())
@@ -257,13 +257,13 @@ async def adm_commands(cb: CallbackQuery):
 
 @router.callback_query(F.data == "adm:moderation")
 async def adm_moderation(cb: CallbackQuery):
-    body = (f"{e('shield')} <b>Модерация чата</b>\\n\\n"
-            "Все команды запускаются в группе, нужны права администратора с правом ограничивать участников.\\n\\n"
-            "<code>/ban @user [2д] причина</code> — бан навсегда или на срок\\n"
-            "<code>/unban @user</code> — снять бан\\n"
-            "<code>/mute @user 2ч причина</code> — запретить сообщения\\n"
-            "<code>/unmute @user</code> — снять мут\\n"
-            "<code>/modlog</code> — последние 10 действий\\n\\n"
+    body = (f"{e('shield')} <b>Модерация чата</b>\n\n"
+            "Все команды запускаются в группе, нужны права администратора с правом ограничивать участников.\n\n"
+            "<code>/ban @user [2д] причина</code> — бан навсегда или на срок\n"
+            "<code>/unban @user</code> — снять бан\n"
+            "<code>/mute @user 2ч причина</code> — запретить сообщения\n"
+            "<code>/unmute @user</code> — снять мут\n"
+            "<code>/modlog</code> — последние 10 действий\n\n"
             "Вместо @ника можно ответить на сообщение участника или указать его Telegram ID. "
             "Срок: <code>30м</code>, <code>2ч</code>, <code>3д</code>, <code>1н</code>. "
             "Администраторов и создателя чата бот не ограничивает.")
@@ -281,8 +281,8 @@ async def genemoji(m: Message, bot: Bot, command: CommandObject):
     try:
         name, n = await emojigen.generate(bot, m.from_user.id, ver)
     except Exception as ex:
-        return await answer_text(m, f"❌ Не вышло: <code>{escape(str(ex))}</code>\\nУбедись, что ты нажимал /start у бота.")
-    await answer_text(m, f"✅ Готово: <b>{n}</b> эмодзи подключено.\\nhttps://t.me/addemoji/{name}")
+        return await answer_text(m, f"❌ Не вышло: <code>{escape(str(ex))}</code>\nУбедись, что ты нажимал /start у бота.")
+    await answer_text(m, f"✅ Готово: <b>{n}</b> эмодзи подключено.\nhttps://t.me/addemoji/{name}")
 
 
 @router.message(Command("cancel"))
@@ -372,7 +372,7 @@ async def adm_ranks_from_message(m: Message, db: DB):
         kb.button(text=f"{i + 1}. Сумма", callback_data=f"adm:rankvalue:{i}")
     kb.button(text="‹ Назад", callback_data="adm:home")
     kb.adjust(*([2] * len(ranks)), 1)
-    await answer_text(m, "\\n".join(lines) + "\\n\\nПервый ранг — за один ордер, остальные — за общий оборот.", reply_markup=kb.as_markup())
+    await answer_text(m, "\n".join(lines) + "\n\nПервый ранг — за один ордер, остальные — за общий оборот.", reply_markup=kb.as_markup())
 
 
 async def adm_owners_from_message(m: Message, db: DB):
@@ -387,4 +387,4 @@ async def adm_owners_from_message(m: Message, db: DB):
     kb.button(text="＋ Добавить владельца", callback_data="adm:owneradd")
     kb.button(text="‹ Назад", callback_data="adm:home")
     kb.adjust(*([1] * (len(owners) + 2)))
-    await answer_text(m, "\\n".join(lines) + "\\n\\nПрава привязаны к Telegram ID, а не к @username.", reply_markup=kb.as_markup())
+    await answer_text(m, "\n".join(lines) + "\n\nПрава привязаны к Telegram ID, а не к @username.", reply_markup=kb.as_markup())
