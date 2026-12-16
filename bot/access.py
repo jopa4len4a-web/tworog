@@ -65,8 +65,8 @@ def invalidate_admin_cache(chat_id: int | None = None) -> None:
         _locks.pop(chat_id, None)
 
 
-async def is_seller(bot: Bot, chat_id: int, user_id: int) -> bool:
-    if user_id in cfg.admin_ids:
+async def is_seller(bot: Bot, chat_id: int, user_id: int, db=None) -> bool:
+    if user_id in cfg.admin_ids or (db is not None and await db.is_owner(user_id)):
         return True
     try:
         return user_id in await admins_of(bot, chat_id)
@@ -75,9 +75,9 @@ async def is_seller(bot: Bot, chat_id: int, user_id: int) -> bool:
         return False
 
 
-async def can_restrict(bot: Bot, chat_id: int, user_id: int) -> bool:
+async def can_restrict(bot: Bot, chat_id: int, user_id: int, db=None) -> bool:
     """Может банить/мутить: владелец чата, админ с правом ограничивать, либо ADMIN_IDS."""
-    if user_id in cfg.admin_ids:
+    if user_id in cfg.admin_ids or (db is not None and await db.is_owner(user_id)):
         return True
     try:
         member = (await admins_of(bot, chat_id)).get(user_id)
