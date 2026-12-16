@@ -60,6 +60,14 @@ def i_ton(d):
     d.line([(105, 125), (295, 125)], fill=GLYPH, width=14)
 
 
+def i_usdt(d):
+    # Dollar sign drawn with vector-like strokes; no font dependency.
+    _line(d, [(265, 135), (235, 105), (190, 100), (145, 120), (132, 155),
+              (145, 185), (190, 200), (235, 215), (260, 245), (245, 280),
+              (205, 300), (160, 292), (130, 265)], 19)
+    _line(d, [(200, 65), (200, 335)], 17)
+
+
 def i_list(d):
     d.rounded_rectangle([118, 92, 282, 308], radius=22, outline=GLYPH, width=16)
     d.rounded_rectangle([160, 76, 240, 112], radius=12, fill=GLYPH)
@@ -149,7 +157,7 @@ def i_bolt(d):
 
 
 DRAWERS = {
-    "coin": i_coin, "ton": i_ton, "star": i_star, "list": i_list, "card": i_card, "shield": i_shield,
+    "coin": i_coin, "ton": i_ton, "usdt": i_usdt, "star": i_star, "list": i_list, "card": i_card, "shield": i_shield,
     "crown": i_crown, "clock": i_clock, "check": i_check, "cross": i_cross, "chart": i_chart,
     "medal": i_medal, "user": i_user, "fire": i_fire, "trophy": i_trophy, "photo": i_photo,
     "hourglass": i_hourglass, "calc": i_calc, "bolt": i_bolt,
