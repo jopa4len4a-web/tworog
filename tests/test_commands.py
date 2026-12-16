@@ -6,6 +6,8 @@ from aiogram.types import (
     BotCommandScopeChat,
 )
 
+from bot.handlers import admin as admin_handlers, group as group_handlers, moderation as moderation_handlers, usercmds as user_handlers
+
 from bot.commands import (
     GROUP_COMMANDS,
     MODERATION_COMMANDS,
@@ -60,7 +62,7 @@ class CommandCatalogTests(unittest.TestCase):
         self.assertNotIn("подтверждение", body.lower())
         self.assertNotIn("фото", body.lower())
         self.assertIn("Закрыто ордеров", body)
-        self.assertIn("Buyer: <code>+25$</code>", body)
+        self.assertIn("<b>Buyer</b>: <code>+25$</code>", body)
 
     def test_slash_hav_uses_the_same_parser_as_localized_hav(self):
         self.assertEqual(
