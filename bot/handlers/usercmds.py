@@ -13,9 +13,10 @@ from ..config import cfg
 from ..db import DB
 from ..texts import (PERIODS, help_text, profile_caption, stats_text, status_text, top_text)
 from ..utils import period_since, rank_for
-from .group import AllowedChat, reg
+from .group import AllowedChat, RegisterUserMiddleware, reg
 
 router = Router()
+router.message.outer_middleware(RegisterUserMiddleware())
 router.message.filter(AllowedChat())
 router.callback_query.filter(AllowedChat())
 
