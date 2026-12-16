@@ -44,7 +44,8 @@ async def main():
     await db.init()
     bot = Bot(cfg.token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     try:
-        await install_command_menus(bot, cfg.admin_ids)
+        owner_rows = await db.list_owners()
+        await install_command_menus(bot, [row["user_id"] for row in owner_rows])
     except Exception:
         logging.exception("Не удалось обновить меню команд Telegram")
     dp = Dispatcher()
