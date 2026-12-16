@@ -150,7 +150,7 @@ async def on_close(m: Message, bot: Bot, db: DB):
 @router.message(Command(commands=["offers", "balances"]))
 @router.message(F.text.regexp(r"(?i)^\s*/?(?:балансы|балики)\s*$"))
 async def cmd_balances(m: Message, bot: Bot, db: DB):
-    if not m.from_user or not await is_seller(bot, m.chat.id, m.from_user.id):
+    if not m.from_user or not await is_seller(bot, m.chat.id, m.from_user.id, db):
         return
     offers = await db.open_offers(m.chat.id)
     if not offers:
