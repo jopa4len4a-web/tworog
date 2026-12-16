@@ -2,7 +2,7 @@ from html import escape
 
 from .config import CURRENCY, FRAME_DAYS
 from .emoji import e
-from .utils import RANKS, bar, fmt, money, range_text
+from .utils import RANKS, fmt, money, range_text
 
 PERIODS = [("day", "Сегодня"), ("week", "Неделя"), ("month", "Месяц"), ("all", "Всё время")]
 MEDALS = ["🥇", "🥈", "🥉"]
@@ -44,14 +44,14 @@ def offer_text(positions, ttl_min: int, status: str = "open", order_id: int | No
 
 
 # ---------- закрытие ордера ----------
-def _next_line(nxt, prog, left, kind) -> str:
+def _next_line(nxt, left, kind) -> str:
     if not nxt:
         return ""
     if kind == "order":
-        tail = f" · нужен ордер от {fmt(RANKS[0][2], 0)} {CURRENCY}"
+        detail = f"нужен ордер от {fmt(RANKS[0][2], 0)} {CURRENCY}"
     else:
-        tail = f" · ещё {money(left)}"
-    return f"{e('chart')} {bar(prog)} до <b>{escape(nxt)}</b>{tail}\n"
+        detail = f"осталось {money(left)}"
+    return f"{e('chart')} Следующий ранг — <b>{escape(nxt)}</b>: {detail}\n"
 
 
 def order_closed_text(*, buyer, seller, amount: float, st: dict, rank) -> str:
@@ -61,7 +61,7 @@ def order_closed_text(*, buyer, seller, amount: float, st: dict, rank) -> str:
          f"{e('star')} Статус: <u>{escape(name)}</u>\n"
          f"{e('list')} Закрыто ордеров: <b>{st['b_orders']}</b>\n"
          f"{e('card')} Сумма ордеров: <b>{money(st['b_sum'])}</b>\n")
-    t += _next_line(nxt, prog, left, kind)
+    t += _next_line(nxt, left, kind)
     return t
 
 
@@ -127,11 +127,10 @@ def top_text(rows, period: str, role: str) -> str:
     t = f"{e('trophy')} <b>Топ {who}</b> · {title}\n\n"
     if not rows:
         return t + "<i>Пока никого — закрой первый ордер!</i>"
-    lead = rows[0]["s"] or 1
     for i, r in enumerate(rows):
         medal = MEDALS[i] if i < 3 else f"<b>{i + 1}.</b>"
         t += (f"{medal} <b>{name_of(r)}</b>\n"
-              f"      {bar(r['s'] / lead)} <b>{money(r['s'])}</b> · {r['c']} орд.\n")
+              f"      <b>{money(r['s'])}</b> · {r['c']} орд.\n")
     return t
 
 
