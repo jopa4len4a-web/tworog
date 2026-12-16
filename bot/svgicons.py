@@ -38,9 +38,9 @@ GLYPHS = {
              '29.8,54.9 55.2,53.9" fill="{P}" stroke="{P}" stroke-width="5" stroke-linejoin="round"/>'),
     "coin": ('<circle cx="64" cy="64" r="34" fill="none" stroke="{P}" stroke-width="9"/>'
              '<circle cx="64" cy="64" r="13" fill="{P}"/>'),
-    "usdt": ('<path d="M82 39 C76 31 68 28 59 29 C46 30 39 38 40 48 C41 58 51 61 64 64 C78 67 88 71 87 83 C86 96 73 102 59 100 C48 99 40 94 35 87" '
-             'fill="none" stroke="{P}" stroke-width="9" stroke-linecap="round"/>'
-             '<path d="M64 20 V108" fill="none" stroke="{P}" stroke-width="8" stroke-linecap="round"/>'),
+    "usdt": ('<path d="M86 39 C78 31 69 28 59 29 C46 30 39 38 40 49 C41 60 52 62 64 65 C78 68 88 72 87 84 C86 97 74 103 59 101 C48 100 39 95 33 87" '
+             'fill="none" stroke="{P}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>'
+             '<path d="M57 18 V110 M71 18 V110" fill="none" stroke="{P}" stroke-width="6.5" stroke-linecap="round"/>'),
     # Призовые места: металлические медали с отдельным цветом и номером.
     "place1": ('<path d="M45 22 L64 49 L83 22 L77 57 H51 Z" fill="#d7a83e" stroke="#f5d77d" stroke-width="3"/>'
                '<path d="M48 91 L54 67 H74 L80 91 L64 82 Z" fill="#a97820"/>'
