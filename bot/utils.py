@@ -182,21 +182,24 @@ RANKS = [
 BASE_RANK = "Участник"
 
 
-def rank_for(best: float, turnover: float, override: str | None = None):
+def rank_for(best: float, turnover: float, override: str | None = None, ranks=None):
     """-> (название, след. ранг | None, прогресс 0..1, сколько осталось USDT, тип порога след. ранга)"""
     if override:
         return override, None, 1.0, 0.0, None
+    ranks = list(ranks or RANKS)
+    if not ranks:
+        ranks = list(RANKS)
     idx = -1
-    for i, (_, kind, thr) in enumerate(RANKS):
+    for i, (_, kind, thr) in enumerate(ranks):
         if (best if kind == "order" else turnover) >= thr:
             idx = i
-    name = RANKS[idx][0] if idx >= 0 else BASE_RANK
-    if idx == len(RANKS) - 1:
+    name = ranks[idx][0] if idx >= 0 else BASE_RANK
+    if idx == len(ranks) - 1:
         return name, None, 1.0, 0.0, None
-    nname, kind, thr = RANKS[idx + 1]
+    nname, kind, thr = ranks[idx + 1]
     if kind == "order":
         return name, nname, min(1.0, best / thr), max(0.0, thr - best), kind
-    lo = RANKS[idx][2] if idx >= 0 and RANKS[idx][1] == "turn" else 0
+    lo = ranks[idx][2] if idx >= 0 and ranks[idx][1] == "turn" else 0
     return name, nname, min(1.0, max(0.0, (turnover - lo) / (thr - lo))), max(0.0, thr - turnover), kind
 
 
