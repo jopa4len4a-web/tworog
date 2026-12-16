@@ -50,7 +50,8 @@ async def cmd_profile(m: Message, bot: Bot, db: DB):
     if not row:
         return await send_text(m, "Не нашёл такого пользователя — он ещё не писал в чате.")
     st = await db.user_stats(row["user_id"])
-    rank = rank_for(st["b_max"], st["b_sum"], row["rank_override"])
+    ranks = await db.get_ranks()
+    rank = rank_for(st["b_max"], st["b_sum"], row["rank_override"], ranks)
     caption = profile_caption(row, st, rank)
     try:
         # Приветственная карточка; вся инфа о профиле — подписью к этой же карточке.
@@ -70,7 +71,9 @@ async def cmd_status(m: Message, db: DB):
     await reg(db, m.from_user)
     row = await db.get_user(m.from_user.id)
     st = await db.user_stats(m.from_user.id)
-    await send_text(m, status_text(st, rank_for(st["b_max"], st["b_sum"], row["rank_override"])))
+    ranks = await db.get_ranks()
+    rank = rank_for(st["b_max"], st["b_sum"], row["rank_override"], ranks)
+    await send_text(m, status_text(st, rank, first_order_threshold=ranks[0][2]))
 
 
 @router.message(Command("stats"))
